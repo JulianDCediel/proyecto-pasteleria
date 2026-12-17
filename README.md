@@ -103,7 +103,7 @@ El sistema usa **microservicios** detrás de un **API Gateway**. Cada servicio e
 ## 📁 Estructura del proyecto
 
 ```
-pasteleria_backend/
+pasteleria/
 ├── api_gateway/        # Puerta de entrada (enrutado + imágenes)
 ├── auth_service/       # Autenticación, usuarios, roles, correo
 ├── inventario/         # Insumos, productos, recetas, catálogo
