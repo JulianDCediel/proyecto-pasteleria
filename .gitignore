@@ -1,0 +1,40 @@
+# ---------- Claves y configuración local (NUNCA subir) ----------
+.env
+.env.*
+!.env.example
+**/.env.local
+!**/.env.local.example
+*.pem
+
+# ---------- Python ----------
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# ---------- Node / Next.js ----------
+node_modules/
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+npm-debug.log*
+install_out.txt
+
+# ---------- Datos y respaldos de la base de datos ----------
+respaldos/
+
+# ---------- Documentos del trabajo de grado (no son código) ----------
+Ingenieria.pdf
+Claude outputs/
+TRABAJODEGRADO/
+
+# ---------- Varios ----------
+*.zip
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

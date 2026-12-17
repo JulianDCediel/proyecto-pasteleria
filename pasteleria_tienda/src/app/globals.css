@@ -1,0 +1,68 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  /* Valores por defecto (rosa). El layout los reemplaza con el color configurado en el panel. */
+  --marca: 232 76 126;
+  --marca-600: 209 58 107;
+  --marca-700: 179 44 88;
+  --marca-200: 246 185 206;
+  --marca-100: 251 220 231;
+  --marca-50: 253 240 245;
+  --crema: 255 247 250;
+  --panel: 251 239 243;
+  --borde: 242 217 226;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  @apply bg-crema text-tinta antialiased;
+  font-family: theme("fontFamily.sans");
+}
+
+/* Animación de entrada suave para tarjetas y secciones */
+@keyframes aparecer {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.aparecer {
+  animation: aparecer 0.4s ease both;
+}
+
+/* Línea decorativa con degradado rosa */
+.separador-rosa {
+  height: 3px;
+  background: linear-gradient(90deg, transparent, rgb(var(--marca)), transparent);
+  border-radius: 999px;
+}
+
+/* Botones */
+.btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-50;
+}
+.btn-rosa {
+  @apply btn bg-rosa text-white shadow-suave hover:bg-rosa-600;
+}
+.btn-contorno {
+  @apply btn border border-rosa-200 bg-white text-rosa-600 hover:border-rosa;
+}
+.btn-plano {
+  @apply btn border border-borde bg-white text-tinta hover:bg-panel;
+}
+
+/* Tarjetas y campos */
+.tarjeta {
+  @apply rounded-2xl border border-borde bg-white;
+}
+.campo {
+  @apply w-full rounded-xl border border-borde bg-white px-4 py-2.5 text-sm outline-none focus:border-rosa focus:ring-2 focus:ring-rosa/20;
+}
+.etiqueta {
+  @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-tinta-suave;
+}

@@ -1,0 +1,6 @@
+# Fin de línea normalizado (LF en el repositorio; Git lo adapta a cada sistema)
+* text=auto
+*.sh text eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary

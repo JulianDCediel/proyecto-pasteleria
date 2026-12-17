@@ -1,0 +1,275 @@
+# Nombre del proyecto en Docker (contenedores, red e imágenes): no depende del nombre de la carpeta
+name: pasteleria
+
+# Las variables ${...} se leen del archivo .env (ver .env.example).
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+x-healthcheck: &healthcheck
+  test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 25s
+
+x-postgres-url: &postgres_url DATABASE_URL=postgresql://pasteleria_admin:${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}@postgres_db:5432/pasteleria_erp_db
+x-secret-key: &secret_key SECRET_KEY=${SECRET_KEY:-clave_secreta_super_segura_cambiar_en_produccion}
+x-internal-key: &internal_key INTERNAL_API_KEY=${INTERNAL_API_KEY:-cambiar_clave_interna_en_produccion}
+
+services:
+  postgres_db:
+    image: postgres:15-alpine
+    container_name: pasteleria_postgres
+    restart: always
+    logging: *logging
+    environment:
+      POSTGRES_USER: pasteleria_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?falta POSTGRES_PASSWORD en .env}
+      POSTGRES_DB: pasteleria_erp_db
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pasteleria_admin -d pasteleria_erp_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  mongo_db:
+    image: mongo:6.0
+    container_name: pasteleria_mongo
+    restart: always
+    logging: *logging
+    ports:
+      - "127.0.0.1:27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  api_gateway:
+    build: 
+      context: ./api_gateway
+      dockerfile: Dockerfile
+    container_name: pasteleria_gateway
+    restart: always
+    logging: *logging
+    environment:
+      - CONFIAR_EN_PROXY=${CONFIAR_EN_PROXY:-false}
+      - RATE_LIMIT_ACTIVO=${RATE_LIMIT_ACTIVO:-true}
+    ports:
+      - "8000:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      auth_service:
+        condition: service_healthy
+      inventario:
+        condition: service_healthy
+      rrhh:
+        condition: service_healthy
+      ventas:
+        condition: service_healthy
+      catalogo_web:
+        condition: service_healthy
+      clientes:
+        condition: service_healthy
+      finanzas:
+        condition: service_healthy
+      bot_whatsapp:
+        condition: service_healthy
+
+  auth_service:
+    build: ./auth_service
+    container_name: pasteleria_auth_service
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+      - ADMIN_EMAIL=${ADMIN_EMAIL:-}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - FRONTEND_URL=${FRONTEND_URL:-http://localhost:3000}
+      - SMTP_HOST=${SMTP_HOST:-}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - SMTP_FROM=${SMTP_FROM:-}
+    ports:
+      - "8001:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+  inventario:
+    build: ./inventario
+    container_name: pasteleria_inventario
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+      - MONGO_URL=mongodb://mongo_db:27017
+      - PUBLIC_BASE_URL=${PUBLIC_BASE_URL:-http://localhost:8000}
+    ports:
+      - "8002:8000"
+    volumes:
+      - inventario_data:/app/static
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+      mongo_db:
+        condition: service_healthy
+
+  rrhh:
+    build: ./rrhh
+    container_name: pasteleria_rrhh
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+      - FACTUS_API_URL=${FACTUS_API_URL:-https://api-sandbox.factus.com.co}
+      - FACTUS_EMAIL=${FACTUS_EMAIL:-}
+      - FACTUS_PASSWORD=${FACTUS_PASSWORD:-}
+      - FACTUS_CLIENT_ID=${FACTUS_CLIENT_ID:-}
+      - FACTUS_CLIENT_SECRET=${FACTUS_CLIENT_SECRET:-}
+      - FACTUS_NUMBERING_RANGE_ID=${FACTUS_NUMBERING_RANGE_ID:-}
+      - FACTUS_NOMINA_SIMULADA=${FACTUS_NOMINA_SIMULADA:-false}
+      - SMMLV=${SMMLV:-1750905}
+      - AUXILIO_TRANSPORTE=${AUXILIO_TRANSPORTE:-249095}
+    ports:
+      - "8003:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+  ventas:
+    build: ./ventas
+    container_name: pasteleria_ventas
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+      - FACTUS_API_URL=${FACTUS_API_URL:-https://api-sandbox.factus.com.co}
+      - FACTUS_EMAIL=${FACTUS_EMAIL:-}
+      - FACTUS_PASSWORD=${FACTUS_PASSWORD:-}
+      - FACTUS_CLIENT_ID=${FACTUS_CLIENT_ID:-}
+      - FACTUS_CLIENT_SECRET=${FACTUS_CLIENT_SECRET:-}
+      - FACTUS_NUMBERING_RANGE_ID=${FACTUS_NUMBERING_RANGE_ID:-}
+      - FACTUS_NC_NUMBERING_RANGE_ID=${FACTUS_NC_NUMBERING_RANGE_ID:-}
+      - ANTICIPACION_MINIMA_DIAS_ECOMMERCE=${ANTICIPACION_MINIMA_DIAS_ECOMMERCE:-3}
+      - ANTICIPACION_MAXIMA_DIAS_ECOMMERCE=${ANTICIPACION_MAXIMA_DIAS_ECOMMERCE:-90}
+      - ABONO_MINIMO_FRACCION=${ABONO_MINIMO_FRACCION:-0.5}
+      - EXPIRAR_PEDIDOS_SIN_PAGO_HORAS=${EXPIRAR_PEDIDOS_SIN_PAGO_HORAS:-48}
+      - CAJA_OBLIGATORIA=${CAJA_OBLIGATORIA:-false}
+      - PAGO_SIMULADO_ACTIVO=${PAGO_SIMULADO_ACTIVO:-false}
+      - WOMPI_API_URL=${WOMPI_API_URL:-https://sandbox.wompi.co/v1}
+      - WOMPI_PUBLIC_KEY=${WOMPI_PUBLIC_KEY:-}
+      - WOMPI_PRIVATE_KEY=${WOMPI_PRIVATE_KEY:-}
+      - WOMPI_INTEGRITY_SECRET=${WOMPI_INTEGRITY_SECRET:-}
+      - WOMPI_EVENTS_SECRET=${WOMPI_EVENTS_SECRET:-}
+      - WOMPI_SANDBOX_STATUS=${WOMPI_SANDBOX_STATUS:-APPROVED}
+    ports:
+      - "8004:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+  catalogo_web:
+    build: ./catalogo_web
+    container_name: pasteleria_catalogo_web
+    restart: always
+    logging: *logging
+    environment:
+      - MONGO_URL=mongodb://mongo_db:27017
+      - *secret_key
+      - *internal_key
+    ports:
+      - "8005:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      mongo_db:
+        condition: service_healthy
+
+  clientes:
+    build: ./clientes
+    container_name: pasteleria_clientes
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+      - PESOS_POR_PUNTO=${PESOS_POR_PUNTO:-1000}
+    ports:
+      - "8006:8000" 
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+  finanzas:
+    build: ./finanzas
+    container_name: pasteleria_finanzas
+    restart: always
+    logging: *logging
+    environment:
+      - *postgres_url
+      - *secret_key
+      - *internal_key
+    ports:
+      - "8007:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      postgres_db:
+        condition: service_healthy
+
+  bot_whatsapp:
+    build: ./bot_whatsapp
+    container_name: pasteleria_bot_whatsapp
+    restart: always
+    logging: *logging
+    environment:
+      - *internal_key
+      - MONGO_URL=mongodb://mongo_db:27017
+      - WHATSAPP_API_TOKEN=${WHATSAPP_API_TOKEN:-}
+      - WHATSAPP_PHONE_ID=${WHATSAPP_PHONE_ID:-}
+      - WHATSAPP_API_VERSION=${WHATSAPP_API_VERSION:-v23.0}
+      - WHATSAPP_PLANTILLA_LISTO=${WHATSAPP_PLANTILLA_LISTO:-}
+      - WHATSAPP_PLANTILLA_ENTREGADO=${WHATSAPP_PLANTILLA_ENTREGADO:-}
+      - WHATSAPP_PLANTILLA_IDIOMA=${WHATSAPP_PLANTILLA_IDIOMA:-es}
+      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
+      - WHATSAPP_VERIFY_TOKEN=${WHATSAPP_VERIFY_TOKEN:-}
+      - VERIFICAR_FIRMA_WEBHOOK=${VERIFICAR_FIRMA_WEBHOOK:-true}
+    ports:
+      - "8008:8000"
+    healthcheck: *healthcheck
+    depends_on:
+      mongo_db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+    name: pasteleria_db_data
+  inventario_data:
+    name: pasteleria_inventario_images
+  mongo_data:
+    name: pasteleria_mongo_data

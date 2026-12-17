@@ -1,0 +1,31 @@
+# Producción: se usa SOBRE el compose base.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Cierra todo lo que no debe estar expuesto: solo el API Gateway (puerto 8000) acepta conexiones desde afuera.
+# Los servicios siguen hablándose entre sí por la red interna de Docker.
+# Pon HTTPS delante del gateway con un proxy (Nginx, Caddy o el balanceador de tu nube) y, en el .env:
+#   CONFIAR_EN_PROXY=true  PUBLIC_BASE_URL=https://api.tudominio.com  FRONTEND_URL=https://tudominio.com
+#   VERIFICAR_FIRMA_WEBHOOK=true  CAJA_OBLIGATORIA=true
+
+services:
+  postgres_db:
+    ports: !reset []
+  mongo_db:
+    ports: !reset []
+  auth_service:
+    ports: !reset []
+  inventario:
+    ports: !reset []
+  rrhh:
+    ports: !reset []
+  ventas:
+    ports: !reset []
+  catalogo_web:
+    ports: !reset []
+  clientes:
+    ports: !reset []
+  finanzas:
+    ports: !reset []
+  bot_whatsapp:
+    ports: !reset []
