@@ -410,9 +410,11 @@ def listar_movimientos(db: Session, insumo_id: Optional[int] = None, sucursal_id
 def calcular_requerimientos(db: Session, sucursal_id: int, items: list) -> dict:
     """Insumos que consumen unas cantidades de producto (para el plan de producción).
 
-    `faltante` = lo que hay que comprar = requerido - stock_actual (nunca negativo). Así, si una receta
-    pide 150 g y en bodega hay 0, el faltante es 150. Nota: el inventario se descuenta al PAGAR el pedido,
-    por lo que `stock_actual` puede venir ya en negativo; en ese caso el faltante incluye ese rojo.
+    El plan solo incluye pedidos ya abonados o pagados, y el inventario se descuenta en ese primer pago,
+    así que `stock_actual` YA tiene restado lo que consumen estos pedidos. Por eso:
+    - `requerido` es lo que usan las recetas (informativo, ya está descontado).
+    - `faltante` es lo que hay que comprar = lo que el stock quedó en negativo (nunca menor a 0).
+    Restar otra vez `requerido` contaría el mismo consumo dos veces.
     """
     cantidades: dict = {}
     for it in items:
@@ -438,7 +440,7 @@ def calcular_requerimientos(db: Session, sucursal_id: int, items: list) -> dict:
         filas.append({
             "insumo_id": insumo.id, "insumo": insumo.nombre, "unidad_medida": insumo.unidad_medida,
             "requerido": round(req, 4), "stock_actual": round(actual, 4), "stock_minimo": minimo,
-            "faltante": round(max(req - actual, 0.0), 4),
+            "faltante": round(max(-actual, 0.0), 4),
             "bajo_minimo": actual < 0 or (minimo > 0 and actual <= minimo),
         })
     return {"insumos": filas, "sin_receta": sorted(sin_receta), "desconocidas": sorted(set(cantidades) - encontradas)}

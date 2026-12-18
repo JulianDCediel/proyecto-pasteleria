@@ -23,9 +23,13 @@ def _lista_productos(acumulado: dict) -> list:
     )
 
 def plan_de_produccion(db: Session, desde: Optional[date], hasta: Optional[date], id_sucursal: Optional[int]) -> dict:
-    """Pedidos confirmados (con abono o pagados) y pendientes de entregar, agrupados por sucursal y día de entrega.
-    Los insumos salen de las recetas. El stock que se muestra ya está descontado por los pedidos pagados:
-    un `faltante` mayor a 0 significa que ese insumo ya está en negativo y hay que comprarlo."""
+    """Lo que la cocina tiene pendiente por preparar: pedidos por encargo confirmados (con abono o pagados)
+    que todavía no están listos, agrupados por sucursal y día de entrega.
+
+    No entran las ventas de vitrina (ya estaban hechas) ni los pedidos que cocina ya marcó LISTO.
+    Los insumos salen de las recetas. Como el inventario se descuenta en el momento del primer pago,
+    el stock que se muestra ya tiene restado lo de estos pedidos; si queda en negativo, esa cantidad
+    es la que falta comprar."""
     hoy = datetime.now(BOGOTA).date()
     desde = desde or hoy
     hasta = hasta or (desde + timedelta(days=7))
@@ -38,6 +42,8 @@ def plan_de_produccion(db: Session, desde: Optional[date], hasta: Optional[date]
         Pedido.anulado.isnot(True),
         Pedido.estado_pago.in_(["ABONADO", "PAGADO_TOTAL"]),
         Pedido.estado_logistico != "ENTREGADO",
+        Pedido.estado_preparacion != "LISTO",
+        Pedido.venta_vitrina.isnot(True),
         Pedido.fecha_entrega_programada >= _inicio_utc(desde),
         Pedido.fecha_entrega_programada < _inicio_utc(hasta + timedelta(days=1)),
     )
