@@ -2,7 +2,8 @@ from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Literal
 from datetime import datetime
 
-METODOS_PAGO = {"EFECTIVO", "TRANSFERENCIA", "TARJETA", "FACTUS_PAY", "BRE_BE", "NEQUI", "DAVIPLATA", "PSE"}
+# Solo dos medios: efectivo en caja y transferencia (QR de Factus Pay por Bre-B: Nequi, Daviplata o cualquier banco)
+METODOS_PAGO = {"EFECTIVO", "TRANSFERENCIA"}
 
 def _normalizar_metodo(v: str) -> str:
     v = v.upper().strip()
@@ -45,6 +46,8 @@ class PedidoCreate(BaseModel):
     fecha_entrega_programada: Optional[datetime] = None
     notas: Optional[str] = Field(default=None, max_length=1000)
     facturar_a: Optional[FacturarA] = None
+    # Si el cliente no pide factura electrónica, el pedido no se envía a Factus (se puede emitir después)
+    requiere_factura: bool = True
     # POS "para hoy": se vende de lo que hay en vitrina (sin cocina, entregado al instante, pago completo)
     venta_vitrina: bool = False
 
@@ -153,10 +156,11 @@ class PedidoResponse(BaseModel):
     qr_factus: Optional[str] = None
     qr_pago_url: Optional[str] = None
     pago_pendiente_monto: Optional[float] = None
-    wompi_transaccion_id: Optional[str] = None
+    pasarela_referencia: Optional[str] = None
     factura_url: Optional[str] = None
     factura_estado: Optional[str] = None
     factura_error: Optional[str] = None
+    requiere_factura: Optional[bool] = True
 
 
     anulado: Optional[bool] = False

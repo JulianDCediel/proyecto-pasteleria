@@ -14,13 +14,18 @@ Base.metadata.create_all(bind=engine)
 _MIGRACIONES = [
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS qr_pago_url VARCHAR",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pago_pendiente_monto DOUBLE PRECISION",
-    "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS wompi_transaccion_id VARCHAR",
+    # La columna del cobro pendiente se llamaba wompi_transaccion_id: se renombra si existe
+    "DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pedidos' "
+    "AND column_name = 'wompi_transaccion_id') THEN ALTER TABLE pedidos RENAME COLUMN wompi_transaccion_id "
+    "TO pasarela_referencia; END IF; END $$",
+    "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS pasarela_referencia VARCHAR",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS factura_url VARCHAR",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS factura_estado VARCHAR DEFAULT 'SIN_FACTURA'",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS factura_error TEXT",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS factura_respuesta TEXT",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS factura_intentos INTEGER DEFAULT 0",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS facturar_a TEXT",
+    "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS requiere_factura BOOLEAN DEFAULT TRUE",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS tipo_entrega VARCHAR DEFAULT 'RECOGER'",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS direccion_entrega VARCHAR",
     "ALTER TABLE pedidos ADD COLUMN IF NOT EXISTS fecha_entrega_programada TIMESTAMP",

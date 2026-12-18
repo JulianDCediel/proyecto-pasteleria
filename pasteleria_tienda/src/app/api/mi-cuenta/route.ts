@@ -5,7 +5,7 @@ import { api, ErrorApi } from "@/lib/gateway";
 export async function GET() {
   try {
     const [cuenta, perfil] = await Promise.all([
-      api<{ id: string; email: string; nombre?: string | null; telefono?: string | null }>("/auth/me"),
+      api<{ id: string; email: string; nombre?: string | null; telefono?: string | null; numero_documento?: string | null }>("/auth/me"),
       api("/clientes/mi-perfil").catch(() => null),
     ]);
     return NextResponse.json({ cuenta, perfil });
@@ -20,6 +20,8 @@ export async function PUT(req: NextRequest) {
   let body: {
     nombre?: string;
     telefono?: string;
+    tipo_documento?: string;
+    numero_documento?: string;
     direccion_envio_principal?: string;
     ciudad?: string;
     fecha_nacimiento?: string;
@@ -34,7 +36,14 @@ export async function PUT(req: NextRequest) {
     // 1) Cuenta (auth): nombre y teléfono.
     await api("/auth/me", {
       method: "PUT",
-      body: { nombre: body.nombre ?? null, telefono: body.telefono ?? null },
+      body: {
+        nombre: body.nombre ?? null,
+        telefono: body.telefono ?? null,
+        // Documento para la factura electrónica (vacío lo borra)
+        ...(body.numero_documento !== undefined
+          ? { numero_documento: body.numero_documento, ...(body.numero_documento ? { tipo_documento: body.tipo_documento || "CC" } : {}) }
+          : {}),
+      },
     });
     // 2) Perfil (clientes): contacto y preferencias.
     const perfil = await api("/clientes/mi-perfil", {
@@ -42,6 +51,9 @@ export async function PUT(req: NextRequest) {
       body: {
         nombre: body.nombre ?? null,
         telefono: body.telefono ?? null,
+        ...(body.numero_documento !== undefined
+          ? { numero_documento: body.numero_documento, ...(body.numero_documento ? { tipo_documento: body.tipo_documento || "CC" } : {}) }
+          : {}),
         direccion_envio_principal: body.direccion_envio_principal ?? null,
         ciudad: body.ciudad ?? null,
         fecha_nacimiento: body.fecha_nacimiento || null,

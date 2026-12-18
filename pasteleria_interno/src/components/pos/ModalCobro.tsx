@@ -2,14 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { cop } from "@/lib/formato";
-import type { LineaTicket, Cliente, FacturarA } from "./tipos";
+import type { LineaTicket, Cliente } from "./tipos";
 
+// Transferencia cubre Nequi, Daviplata y cualquier banco: el cliente paga con el QR de Factus Pay (Bre-B)
 const METODOS = [
   { codigo: "EFECTIVO", etiqueta: "Efectivo" },
-  { codigo: "TARJETA", etiqueta: "Tarjeta" },
-  { codigo: "TRANSFERENCIA", etiqueta: "Transferencia" },
-  { codigo: "NEQUI", etiqueta: "Nequi" },
-  { codigo: "DAVIPLATA", etiqueta: "Daviplata" },
+  { codigo: "TRANSFERENCIA", etiqueta: "Transferencia (Nequi, Daviplata, bancos)" },
 ];
 
 interface Props {
@@ -50,8 +48,7 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
   const [fechaEntrega, setFechaEntrega] = useState(ahoraLocal(3));
   const [notas, setNotas] = useState("");
   const [recibido, setRecibido] = useState("");
-  const [facturarA, setFacturarA] = useState<FacturarA | null>(null);
-  const [mostrarFactura, setMostrarFactura] = useState(false);
+  const [facturaElectronica, setFacturaElectronica] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,10 +87,6 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
         return;
       }
     }
-    if (mostrarFactura && (!facturarA?.numero_documento || !facturarA?.nombre)) {
-      setError("Completa el documento y el nombre para la factura.");
-      return;
-    }
     if (esHoy && faltantes.length > 0) {
       setError("No hay suficientes unidades en vitrina. Véndelo como encargo o quita esos productos.");
       return;
@@ -118,7 +111,7 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
           id_sucursal: sucursalFija,
           detalles: lineas.map((l) => ({ presentacion_id: l.presentacionId, cantidad: l.cantidad })),
           pago: { monto: aCobrar, metodo_pago: metodo },
-          facturar_a: mostrarFactura ? facturarA : null,
+          requiere_factura: facturaElectronica,
           // Encargo: se envía la fecha (sin zona; el backend la interpreta en hora de Colombia).
           fecha_entrega_programada: tipoEntrega === "fecha" ? fechaEntrega : null,
           venta_vitrina: esHoy,
@@ -148,11 +141,6 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
-          {!cliente.id && (
-            <p className="rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-600">
-              Venta a consumidor final: la factura sale a nombre de “Consumidor final”. Si el cliente quiere la factura con sus datos, marca la opción de abajo o elige un cliente.
-            </p>
-          )}
 
           {/* Entrega: hoy o encargo para otra fecha */}
           <div>
@@ -309,7 +297,7 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
           {metodo === "TRANSFERENCIA" && (
             <p className="rounded-lg bg-alerta/10 px-3 py-2 text-sm text-alerta">
               La venta queda <b>pendiente de pago</b> hasta que llegue la transferencia por Factus Pay; ahí se marca como
-              pagada{esHoy ? ", se entrega" : ""} y se genera la factura.
+              pagada{esHoy ? ", se entrega" : ""}{facturaElectronica ? " y se genera la factura" : ""}.
               {esHoy && " Mientras tanto las unidades quedan apartadas en la vitrina."}
             </p>
           )}
@@ -335,49 +323,20 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
             </div>
           )}
 
-          <div>
+          <div className="space-y-2">
             <label className="flex items-center gap-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={mostrarFactura}
-                onChange={(e) => {
-                  setMostrarFactura(e.target.checked);
-                  setFacturarA(e.target.checked ? { tipo_documento: "CC", numero_documento: "", nombre: "" } : null);
-                }}
-              />
-              Factura a nombre de un cliente
+              <input type="checkbox" checked={facturaElectronica} onChange={(e) => setFacturaElectronica(e.target.checked)} />
+              Factura electrónica
             </label>
-            {mostrarFactura && facturarA && (
-              <div className="mt-3 space-y-2 rounded-lg border border-borde p-3">
-                {tipoPago === "abono" && (
-                  <p className="text-xs text-tinta-suave">
-                    La factura se emite cuando el pedido quede pagado por completo, al cobrar el saldo.
-                  </p>
-                )}
-                <select
-                  className="campo"
-                  value={facturarA.tipo_documento}
-                  onChange={(e) => setFacturarA({ ...facturarA, tipo_documento: e.target.value as FacturarA["tipo_documento"] })}
-                >
-                  <option value="CC">Cédula</option>
-                  <option value="NIT">NIT</option>
-                  <option value="CE">Cédula extranjería</option>
-                  <option value="PASAPORTE">Pasaporte</option>
-                </select>
-                <input
-                  className="campo"
-                  placeholder="Número de documento"
-                  value={facturarA.numero_documento}
-                  onChange={(e) => setFacturarA({ ...facturarA, numero_documento: e.target.value })}
-                />
-                <input
-                  className="campo"
-                  placeholder={facturarA.tipo_documento === "NIT" ? "Razón social" : "Nombre completo"}
-                  value={facturarA.nombre}
-                  onChange={(e) => setFacturarA({ ...facturarA, nombre: e.target.value })}
-                />
-              </div>
-            )}
+            <p className="text-xs text-tinta-suave">
+              {!facturaElectronica
+                ? "No se envía a la DIAN. Si después la piden, se puede emitir desde el detalle del pedido."
+                : !cliente.id
+                ? "Sale a nombre de “Consumidor final”. Para facturar con los datos del cliente, elígelo o regístralo con su documento."
+                : cliente.numero_documento
+                ? `Sale a nombre de ${cliente.nombre || cliente.email} (${cliente.tipo_documento || "CC"} ${cliente.numero_documento}).`
+                : "Este cliente no tiene documento registrado: sale a nombre de “Consumidor final”. Puedes agregarle el documento en Clientes."}
+            </p>
           </div>
 
           {error && <p className="rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-600">{error}</p>}

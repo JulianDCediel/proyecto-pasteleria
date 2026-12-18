@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from core.config import settings
 from models.ventas import Pedido, DetallePedido, HistorialPago, HistorialEstado
-from schemas.ventas import PedidoCreate, ConfirmacionPago, EntregaUpdate
+from schemas.ventas import PedidoCreate, ConfirmacionPago, EntregaUpdate, METODOS_PAGO
 from services import integraciones as integ
 from services import caja_service
 from services.sincronizacion import facturar, sincronizar_pedido
@@ -17,8 +17,8 @@ logger = logging.getLogger("ventas")
 
 # Pagos que se hacen por QR/pasarela y se confirman después (el resto se cobra en el momento)
 # Medios que se confirman después, cuando la pasarela (Factus Pay) avisa que llegó el pago. Mientras tanto el
-# pedido queda PENDIENTE_PAGO_QR; en pruebas se confirma con /simular-pago.
-METODOS_DIFERIDOS = {"TRANSFERENCIA", "FACTUS_PAY", "BRE_BE"}
+# pedido queda PENDIENTE_PAGO_QR hasta que Factus Pay confirma el recaudo.
+METODOS_DIFERIDOS = {"TRANSFERENCIA"}
 TOLERANCIA = 0.005
 
 def _r(valor: float) -> float:
@@ -144,6 +144,21 @@ def crear_pedido(db: Session, pedido: PedidoCreate, cliente_id: str, vendedor_id
         if pedido.pago_inicial.monto < minimo - TOLERANCIA:
             raise HTTPException(status_code=400, detail=f"El abono mínimo es la mitad del pedido ({minimo}).")
 
+    # Pedir factura a nombre de alguien implica pedir factura
+    quiere_factura = pedido.requiere_factura or pedido.facturar_a is not None
+    facturar_a = pedido.facturar_a.model_dump() if pedido.facturar_a else None
+    if quiere_factura and not facturar_a and cliente_id:
+        # Si el cliente tiene su documento registrado, la factura sale a su nombre (si no, a consumidor final).
+        # Se guarda una copia en el pedido para que la factura no cambie si después editan al cliente.
+        contacto = integ.obtener_contacto_cliente(cliente_id)
+        if contacto.get("numero_documento"):
+            facturar_a = {
+                "tipo_documento": contacto.get("tipo_documento") or "CC",
+                "numero_documento": contacto["numero_documento"],
+                "nombre": contacto.get("nombre") or "Cliente",
+                "email": contacto.get("email"),
+                "telefono": contacto.get("telefono"),
+            }
     db_pedido = Pedido(
         cliente_id=cliente_id,
         vendedor_id=vendedor_id,
@@ -157,7 +172,9 @@ def crear_pedido(db: Session, pedido: PedidoCreate, cliente_id: str, vendedor_id
         direccion_entrega=pedido.direccion_entrega,
         fecha_entrega_programada=fecha_programada,
         notas=pedido.notas,
-        facturar_a=json.dumps(pedido.facturar_a.model_dump(), ensure_ascii=False) if pedido.facturar_a else None,
+        facturar_a=json.dumps(facturar_a, ensure_ascii=False) if facturar_a else None,
+        requiere_factura=quiere_factura,
+        factura_estado="SIN_FACTURA" if quiere_factura else "NO_SOLICITADA",
     )
     db.add(db_pedido)
     db.flush()
@@ -230,9 +247,9 @@ def _procesar_pago(db: Session, pedido: Pedido, monto: float, metodo: str, url_c
     pedido.total_abonado = _r(pedido.total_abonado + monto)
     pedido.saldo_pendiente = max(_r(pedido.total_a_pagar - pedido.total_abonado), 0.0)
     _registrar_estado(db, pedido, "estado_pago", "PAGADO_TOTAL" if pedido.saldo_pendiente <= TOLERANCIA else "ABONADO", usuario_id)
-    if metodo in METODOS_DIFERIDOS or metodo == "PSE":
+    if metodo in METODOS_DIFERIDOS:
         pedido.pago_pendiente_monto = None  # llegó el pago en línea que se estaba esperando
-        pedido.wompi_transaccion_id = None
+        pedido.pasarela_referencia = None
     if pedido.venta_vitrina and pedido.estado_pago == "PAGADO_TOTAL" and pedido.estado_logistico != "ENTREGADO":
         _registrar_estado(db, pedido, "estado_logistico", "ENTREGADO", usuario_id)  # vitrina apartada: ya se lleva
     db.commit()  # El pago queda guardado antes de llamar a servicios externos
@@ -250,53 +267,67 @@ def _procesar_pago(db: Session, pedido: Pedido, monto: float, metodo: str, url_c
     return pago
 
 def _url_pago(pedido_id: int, monto: float) -> str:
-    """Enlace de pago de Factus Pay (sandbox) para un cobro de este pedido."""
-    return f"https://sandbox-pay.factus.com.co/checkout/qr?ref=PEDIDO_{pedido_id}&amount={_r(monto)}"
+    """Sin Factus Pay configurado no hay recaudo real: el QR solo muestra este enlace de referencia."""
+    return f"https://pay-api-sandbox.factus.com.co/simulator?ref=PEDIDO_{pedido_id}&amount={_r(monto)}"
 
 def _solicitar(pedido: Pedido, monto: float):
-    """Deja pendiente un cobro en línea. Con Wompi activo crea la transacción y guarda su QR; si Wompi no responde,
-    el cobro queda pendiente igual y el ciclo de sincronización vuelve a intentarlo. Sin Wompi: enlace de prueba."""
+    """Deja pendiente un cobro en línea. Con Factus Pay crea el recaudo y guarda su QR; si Factus Pay no responde,
+    el cobro queda pendiente igual y el ciclo de sincronización vuelve a intentarlo. Sin Factus Pay: enlace de prueba."""
     pedido.pago_pendiente_monto = _r(monto)
-    pedido.wompi_transaccion_id = None
-    if integ.wompi_activo():
-        cobro = integ.crear_cobro_wompi(pedido, monto)
-        pedido.wompi_transaccion_id = cobro and cobro.get("id")
-        pedido.qr_pago_url = cobro and cobro.get("qr")
+    pedido.pasarela_referencia = None
+    pedido.qr_pago_url = None
+    if integ.factus_pay_activo():
+        if _r(monto) < integ.MONTO_MINIMO_FACTUS_PAY:
+            raise HTTPException(status_code=400, detail=f"Factus Pay solo cobra desde ${integ.MONTO_MINIMO_FACTUS_PAY:,}".replace(",", ".")
+                                + ". Para un valor menor usa otro medio de pago.")
+        cobro = integ.crear_cobro_factus_pay(pedido, monto)
+        if cobro:
+            pedido.pasarela_referencia = cobro["referencia"]
+            pedido.qr_pago_url = cobro["qr"]
     else:
         pedido.qr_pago_url = _url_pago(pedido.id, monto)
 
 def verificar_pago_en_linea(db: Session, pedido_id: int, usuario_id: Optional[str] = None) -> Pedido:
-    """Pregunta a Wompi por el cobro pendiente del pedido. Aprobado: registra el pago (y factura si cubre todo).
-    Rechazado: genera un QR nuevo. Pendiente: actualiza el QR si todavía no lo tenía."""
+    """Pregunta a Factus Pay por el cobro pendiente del pedido. Pagado: registra el pago (y factura si cubre todo).
+    Fallido o con el QR vencido: genera un QR nuevo. Si no se pudo crear antes, lo intenta otra vez."""
     pedido = obtener_pedido(db, pedido_id)
-    if pedido.anulado or not pedido.pago_pendiente_monto or not integ.wompi_activo():
+    if pedido.anulado or not pedido.pago_pendiente_monto or not integ.factus_pay_activo():
         return pedido
-    if not pedido.wompi_transaccion_id:
-        _solicitar(pedido, pedido.pago_pendiente_monto)  # el intento anterior falló o fue rechazado
+    if not pedido.pasarela_referencia:
+        _solicitar(pedido, pedido.pago_pendiente_monto)  # el intento anterior falló o el QR se renovó
         db.commit()
         db.refresh(pedido)
         return pedido
-    t = integ.consultar_cobro_wompi(pedido.wompi_transaccion_id)
+    t = integ.consultar_cobro_factus_pay(pedido.pasarela_referencia)
     if not t:
         return pedido
-    if t["qr"] and pedido.qr_pago_url != t["qr"]:
-        pedido.qr_pago_url = t["qr"]
-        db.commit()
-    if t["status"] == "APPROVED":
+    if t["status"] == "paid":
         confirmacion = ConfirmacionPago(
-            pago_id=f"WOMPI_{t['id']}",  # idempotente: si se consulta dos veces no se duplica
+            pago_id=f"FACTUSPAY_{t['referencia']}",  # idempotente: si se consulta dos veces no se duplica
             monto=min(t["amount"] or pedido.pago_pendiente_monto, pedido.saldo_pendiente),
-            metodo_pago="PSE" if pedido.origen == "ECOMMERCE" else "TRANSFERENCIA",
+            metodo_pago="TRANSFERENCIA",  # Factus Pay (Bre-B) es una transferencia, venga de la tienda o del POS
         )
-        logger.info("Pedido %s: Wompi aprobó el pago %s", pedido.id, t["id"])
+        logger.info("Pedido %s: Factus Pay recibió el pago %s", pedido.id, t["referencia"])
         return confirmar_y_descontar_pago(db, pedido.id, confirmacion, usuario_id)
-    if t["status"] in ("DECLINED", "ERROR", "VOIDED"):
-        logger.info("Pedido %s: Wompi %s el pago (%s). Se generará un QR nuevo.", pedido.id, t["status"], t.get("mensaje"))
-        pedido.wompi_transaccion_id = None
-        pedido.qr_pago_url = None
+    vencido = t["expira"] is not None and t["expira"] <= datetime.now(timezone.utc)
+    if t["status"] in ("failed", "no_existe") or (t["status"] == "ready" and vencido):
+        logger.info("Pedido %s: el cobro %s quedó %s. Se genera un QR nuevo.", pedido.id, t["referencia"],
+                    "vencido" if vencido else t["status"])
+        _solicitar(pedido, pedido.pago_pendiente_monto)
+        db.commit()
+    elif t["qr"] and pedido.qr_pago_url != t["qr"]:
+        pedido.qr_pago_url = t["qr"]
         db.commit()
     db.refresh(pedido)
     return pedido
+
+def confirmar_pago_por_webhook(db: Session, referencia: str) -> Optional[Pedido]:
+    """Factus Pay avisó que un recaudo quedó pagado. No se confía en el aviso: se vuelve a consultar el recaudo."""
+    pedido = db.query(Pedido).filter(Pedido.pasarela_referencia == referencia).first()
+    if not pedido:
+        logger.info("Webhook de Factus Pay para un recaudo que no está pendiente: %s", referencia)
+        return None
+    return verificar_pago_en_linea(db, pedido.id)
 
 def solicitar_pago_en_linea(db: Session, pedido_id: int, monto: float) -> Pedido:
     """Abono o saldo por transferencia: queda pendiente hasta que Factus Pay confirme el pago.
@@ -322,7 +353,7 @@ def cancelar_pago_pendiente(db: Session, pedido_id: int) -> Pedido:
     if pedido.estado_pago == "PENDIENTE_PAGO_QR":
         raise HTTPException(status_code=400, detail="Es el pago inicial del pedido: si el cliente no paga, anula el pedido.")
     pedido.pago_pendiente_monto = None
-    pedido.wompi_transaccion_id = None
+    pedido.pasarela_referencia = None
     db.commit()
     db.refresh(pedido)
     return pedido
@@ -475,6 +506,8 @@ def entregar_pedido_y_saldar(db: Session, pedido_id: int, metodo_pago_final: str
         raise HTTPException(status_code=400, detail="Hay una transferencia pendiente: espera a que llegue el pago o cancélala")
 
     metodo = metodo_pago_final.upper()
+    if metodo not in METODOS_PAGO:
+        raise HTTPException(status_code=400, detail="El método de pago debe ser EFECTIVO o TRANSFERENCIA")
     if metodo in METODOS_DIFERIDOS and pedido.saldo_pendiente > TOLERANCIA:
         # El saldo se paga por Factus Pay: se solicita y el pedido se entrega cuando llegue el pago
         _solicitar(pedido, pedido.saldo_pendiente)
@@ -550,6 +583,8 @@ def reintentar_factura(db: Session, pedido_id: int):
         raise HTTPException(status_code=400, detail="Solo se factura un pedido con pago total.")
     if pedido.cufe:
         raise HTTPException(status_code=400, detail="Este pedido ya tiene factura emitida.")
+    # Si el cliente no la había pedido y después sí la quiere, desde aquí se emite
+    pedido.requiere_factura = True
     facturar(pedido)
     db.commit()
     return obtener_detalle_factura(db, pedido_id)

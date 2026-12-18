@@ -1,10 +1,12 @@
 from pydantic import BaseModel, Field
-from typing import Optional, List
+from typing import Optional, List, Literal
 from datetime import datetime
 
 class PerfilClienteUpdate(BaseModel):
     nombre: Optional[str] = None
     telefono: Optional[str] = None
+    tipo_documento: Optional[Literal["CC", "NIT", "CE", "TI", "PASAPORTE"]] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
     direccion_envio_principal: Optional[str] = None
     ciudad: Optional[str] = None
     fecha_nacimiento: Optional[str] = None
@@ -14,6 +16,8 @@ class PerfilClienteResponse(BaseModel):
     id: str
     nombre: Optional[str] = None
     telefono: Optional[str]
+    tipo_documento: Optional[str] = None
+    numero_documento: Optional[str] = None
     direccion_envio_principal: Optional[str]
     ciudad: Optional[str]
     puntos_acumulados: int

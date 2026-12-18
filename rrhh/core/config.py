@@ -17,8 +17,9 @@ class Settings(BaseSettings):
     PORCENTAJE_PENSION_EMPLEADO: float = 4.0 # % del salario que aporta el empleado a pensión
 
     # true = la nómina electrónica se simula localmente (sin llamar a Factus). Para cuentas sin acceso a la API de nómina.
-    FACTUS_NOMINA_SIMULADA: bool = False
-    FACTUS_NUMBERING_RANGE_ID: str = ""  # Vacío = Factus usa el único rango activo
+    # La nómina electrónica de Factus solo viene con un paquete pago: apagada, el comprobante se genera local
+    FACTUS_NOMINA_ACTIVA: bool = False
+    FACTUS_NOMINA_RANGE_ID: str = ""  # Rango de la nómina electrónica (no el de facturas de venta)
 
     # --- CREDENCIALES OFICIALES FACTUS (SANDBOX API V2) ---
     FACTUS_API_URL: str = "https://api-sandbox.factus.com.co" 

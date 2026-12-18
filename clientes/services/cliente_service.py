@@ -59,11 +59,25 @@ def obtener_perfil(db: Session, cliente_id: str) -> PerfilCliente:
         perfil = PerfilCliente(
             id=cliente_id, puntos_acumulados=0, puntos_historicos=0,
             nombre=contacto.get("nombre"), telefono=contacto.get("telefono"),
+            tipo_documento=contacto.get("tipo_documento"), numero_documento=contacto.get("numero_documento"),
         )
         db.add(perfil)
         db.commit()
         db.refresh(perfil)
     return con_nivel(perfil)
+
+def obtener_perfil_con_documento(db: Session, cliente_id: str):
+    """Ficha para el panel. Si el documento se registró desde el POS (queda en la cuenta), se copia a la ficha."""
+    perfil = obtener_perfil(db, cliente_id)
+    if not perfil.numero_documento and not perfil.eliminado:
+        contacto = _contacto_desde_auth(cliente_id)
+        if contacto.get("numero_documento"):
+            perfil.numero_documento = contacto["numero_documento"]
+            perfil.tipo_documento = contacto.get("tipo_documento") or "CC"
+            db.commit()
+            db.refresh(perfil)
+            perfil = con_nivel(perfil)
+    return perfil
 
 def _limpio(valor: Optional[str]) -> Optional[str]:
     """Texto sin espacios sobrantes; vacío equivale a borrar el dato."""
@@ -84,6 +98,12 @@ def actualizar_perfil(db: Session, cliente_id: str, datos: PerfilClienteUpdate, 
             if tel_existente:
                 raise HTTPException(status_code=400, detail="Este teléfono ya está registrado")
         perfil.telefono = telefono
+
+    if datos.numero_documento is not None:
+        perfil.numero_documento = _limpio(datos.numero_documento)
+        perfil.tipo_documento = (datos.tipo_documento or perfil.tipo_documento or "CC") if perfil.numero_documento else None
+    elif datos.tipo_documento is not None and perfil.numero_documento:
+        perfil.tipo_documento = datos.tipo_documento
 
     if datos.direccion_envio_principal is not None:
         perfil.direccion_envio_principal = _limpio(datos.direccion_envio_principal)
@@ -132,6 +152,10 @@ def actualizar_perfil_desde_panel(db: Session, cliente_id: str, datos: PerfilCli
         contacto["nombre"] = perfil.nombre or ""
     if datos.telefono is not None:
         contacto["telefono"] = perfil.telefono or ""
+    if datos.numero_documento is not None or datos.tipo_documento is not None:
+        contacto["numero_documento"] = perfil.numero_documento or ""
+        if perfil.tipo_documento:
+            contacto["tipo_documento"] = perfil.tipo_documento
     try:
         if contacto:
             _llamar_interno("PUT", f"{settings.AUTH_SERVICE_URL}/auth/internal/usuarios/{cliente_id}/contacto", contacto)
@@ -155,6 +179,8 @@ def eliminar_cliente(db: Session, cliente_id: str, usuario_id: str) -> dict:
 
     perfil.nombre = "Cliente eliminado"
     perfil.telefono = None
+    perfil.tipo_documento = None
+    perfil.numero_documento = None
     perfil.direccion_envio_principal = None
     perfil.ciudad = None
     perfil.fecha_nacimiento = None

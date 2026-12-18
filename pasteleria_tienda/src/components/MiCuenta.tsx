@@ -4,7 +4,14 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import BotonSalir from "./BotonSalir";
 
-interface Cuenta { id: string; email: string; nombre?: string | null; telefono?: string | null }
+interface Cuenta {
+  id: string;
+  email: string;
+  nombre?: string | null;
+  telefono?: string | null;
+  tipo_documento?: string | null;
+  numero_documento?: string | null;
+}
 interface Perfil {
   telefono?: string | null;
   direccion_envio_principal?: string | null;
@@ -31,6 +38,8 @@ export default function MiCuenta({ nombreInicial, email }: { nombreInicial: stri
 
   const [nombre, setNombre] = useState(nombreInicial);
   const [telefono, setTelefono] = useState("");
+  const [tipoDoc, setTipoDoc] = useState("CC");
+  const [numDoc, setNumDoc] = useState("");
   const [direccion, setDireccion] = useState("");
   const [ciudad, setCiudad] = useState("");
   const [nacimiento, setNacimiento] = useState("");
@@ -46,6 +55,8 @@ export default function MiCuenta({ nombreInicial, email }: { nombreInicial: stri
         const p: Perfil | null = data.perfil;
         setNombre(c.nombre || "");
         setTelefono(c.telefono || p?.telefono || "");
+        setTipoDoc(c.tipo_documento || "CC");
+        setNumDoc(c.numero_documento || "");
         setDireccion(p?.direccion_envio_principal || "");
         setCiudad(p?.ciudad || "");
         setNacimiento(p?.fecha_nacimiento || "");
@@ -70,6 +81,8 @@ export default function MiCuenta({ nombreInicial, email }: { nombreInicial: stri
         body: JSON.stringify({
           nombre: nombre.trim() || null,
           telefono: telefono.trim() || null,
+          tipo_documento: tipoDoc,
+          numero_documento: numDoc.trim(),
           direccion_envio_principal: direccion.trim() || null,
           ciudad: ciudad.trim() || null,
           fecha_nacimiento: nacimiento || null,
@@ -141,6 +154,18 @@ export default function MiCuenta({ nombreInicial, email }: { nombreInicial: stri
               <div className="flex-1">
                 <label className="etiqueta">Ciudad</label>
                 <input className="campo" value={ciudad} onChange={(e) => setCiudad(e.target.value)} />
+              </div>
+            </div>
+            <div>
+              <label className="etiqueta">Documento (opcional, para tu factura electrónica)</label>
+              <div className="grid grid-cols-[8.5rem_1fr] gap-2">
+                <select className="campo" value={tipoDoc} onChange={(e) => setTipoDoc(e.target.value)}>
+                  <option value="CC">Cédula</option>
+                  <option value="NIT">NIT</option>
+                  <option value="CE">C. extranjería</option>
+                  <option value="PASAPORTE">Pasaporte</option>
+                </select>
+                <input className="campo" placeholder="Número" value={numDoc} onChange={(e) => setNumDoc(e.target.value)} />
               </div>
             </div>
             <div>

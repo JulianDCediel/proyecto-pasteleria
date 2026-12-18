@@ -5,6 +5,8 @@ import { useState } from "react";
 export interface DatosCliente {
   nombre: string | null;
   telefono: string | null;
+  tipo_documento?: string | null;
+  numero_documento?: string | null;
   direccion_envio_principal: string | null;
   ciudad: string | null;
   fecha_nacimiento: string | null;
@@ -30,6 +32,8 @@ export default function ModalEditarCliente({ clienteId, datos, onCerrar, onHecho
   const [form, setForm] = useState({
     nombre: datos.nombre || "",
     telefono: soloCelular(datos.telefono),
+    tipo_documento: datos.tipo_documento || "CC",
+    numero_documento: datos.numero_documento || "",
     direccion_envio_principal: datos.direccion_envio_principal || "",
     ciudad: datos.ciudad || "",
     fecha_nacimiento: datos.fecha_nacimiento || "",
@@ -49,12 +53,22 @@ export default function ModalEditarCliente({ clienteId, datos, onCerrar, onHecho
       setError("El teléfono debe tener 10 dígitos (celular de Colombia).");
       return;
     }
+    // El documento solo se envía si lo cambiaron, para no borrar uno registrado desde el POS
+    const { tipo_documento, numero_documento, ...resto } = form;
+    const cuerpo: Record<string, unknown> = { ...resto, nombre: form.nombre.trim(), telefono };
+    const docCambio =
+      numero_documento.trim() !== (datos.numero_documento || "") ||
+      (numero_documento.trim() !== "" && tipo_documento !== (datos.tipo_documento || "CC"));
+    if (docCambio) {
+      cuerpo.tipo_documento = tipo_documento;
+      cuerpo.numero_documento = numero_documento.trim();
+    }
     setEnviando(true);
     try {
       const r = await fetch(`/api/clientes/${clienteId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...form, nombre: form.nombre.trim(), telefono }),
+        body: JSON.stringify(cuerpo),
       });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "No se pudo guardar");
@@ -84,6 +98,23 @@ export default function ModalEditarCliente({ clienteId, datos, onCerrar, onHecho
               value={form.telefono}
               onChange={(e) => cambiar("telefono", e.target.value.replace(/[^\d]/g, "").slice(0, 10))}
             />
+          </div>
+          <div>
+            <label className="etiqueta">Documento (para la factura electrónica)</label>
+            <div className="grid grid-cols-[8rem_1fr] gap-2">
+              <select className="campo" value={form.tipo_documento} onChange={(e) => cambiar("tipo_documento", e.target.value)}>
+                <option value="CC">Cédula</option>
+                <option value="NIT">NIT</option>
+                <option value="CE">C. extranjería</option>
+                <option value="PASAPORTE">Pasaporte</option>
+              </select>
+              <input
+                className="campo"
+                placeholder="Sin documento: factura a consumidor final"
+                value={form.numero_documento}
+                onChange={(e) => cambiar("numero_documento", e.target.value)}
+              />
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>

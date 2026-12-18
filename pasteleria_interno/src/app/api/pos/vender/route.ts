@@ -11,6 +11,7 @@ interface CuerpoVenta {
   detalles: LineaVenta[];
   pago?: { monto: number; metodo_pago: string } | null;
   facturar_a?: Record<string, unknown> | null;
+  requiere_factura?: boolean;
   notas?: string | null;
   fecha_entrega_programada?: string | null;
   venta_vitrina?: boolean;
@@ -36,6 +37,8 @@ export async function POST(req: NextRequest) {
   if (c.id_sucursal != null) body.id_sucursal = c.id_sucursal;
   if (c.pago) body.pago_inicial = c.pago;
   if (c.facturar_a) body.facturar_a = c.facturar_a;
+  // Sin factura electrónica solo si el vendedor lo desmarca (por defecto se factura)
+  body.requiere_factura = c.requiere_factura !== false;
   if (c.notas) body.notas = c.notas;
   // Encargo para otra fecha → va a cocina. "Para hoy" → sale de la vitrina, entregado al instante.
   if (c.fecha_entrega_programada) body.fecha_entrega_programada = c.fecha_entrega_programada;

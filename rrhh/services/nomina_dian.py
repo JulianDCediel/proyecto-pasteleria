@@ -175,7 +175,7 @@ def _emitir_real(pago: PagoNomina, empleado: PerfilEmpleado) -> Tuple[Optional[s
             "pension_type": {"percentage": f"{settings.PORCENTAJE_PENSION_EMPLEADO:.2f}", "deduction": f"{pago.aporte_pension:.2f}"},
         },
     }
-    rango = (settings.FACTUS_NUMBERING_RANGE_ID or "").strip()
+    rango = (settings.FACTUS_NOMINA_RANGE_ID or "").strip()
     if rango:
         payload["numbering_range_id"] = int(rango)
     if pago.auxilio_transporte > 0:
@@ -198,8 +198,8 @@ def _emitir_real(pago: PagoNomina, empleado: PerfilEmpleado) -> Tuple[Optional[s
         return None, None, str(e)
 
 def emitir_nomina(pago: PagoNomina, empleado: PerfilEmpleado) -> Tuple[Optional[str], Optional[str], Optional[str]]:
-    """Devuelve (cune, número, error). Con FACTUS_NOMINA_SIMULADA no se llama a Factus."""
-    if settings.FACTUS_NOMINA_SIMULADA:
+    """Devuelve (cune, número, error). Mientras FACTUS_NOMINA_ACTIVA esté apagada no se llama a Factus."""
+    if not settings.FACTUS_NOMINA_ACTIVA:
         return _simular(pago, empleado)
     return _emitir_real(pago, empleado)
 

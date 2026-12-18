@@ -24,6 +24,8 @@ export interface Cliente {
   nombre?: string | null;
   email: string;
   telefono?: string | null;
+  tipo_documento?: string | null;
+  numero_documento?: string | null;
 }
 export interface FacturarA {
   tipo_documento: "CC" | "NIT" | "CE" | "TI" | "PASAPORTE";

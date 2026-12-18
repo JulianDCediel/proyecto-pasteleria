@@ -6,7 +6,8 @@ import type { Pedido } from "./tipos";
 import { ESTADO_PAGO, ESTADO_PREP, ESTADO_LOG, Badge } from "./estados";
 import QrPago from "@/components/QrPago";
 
-const METODOS = ["EFECTIVO", "TARJETA", "TRANSFERENCIA", "NEQUI", "DAVIPLATA"];
+// Transferencia incluye Nequi, Daviplata y bancos (QR de Factus Pay)
+const METODOS = ["EFECTIVO", "TRANSFERENCIA"];
 
 interface Props {
   pedidoId: number;
@@ -89,20 +90,43 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
   // Abono o saldo solicitado por transferencia (Factus Pay) que todavía no llega
   const pagoPendiente = !esperaPago && Number(pedido?.pago_pendiente_monto || 0) > 0;
   const esTransferencia = metodo === "TRANSFERENCIA";
-  // Con pasarela real (Wompi) el pago se verifica; sin ella, se simula (solo pruebas)
-  const conPasarela = Boolean(pedido?.wompi_transaccion_id) || String(pedido?.qr_pago_url || "").startsWith("data:");
-  const textoVerificar = conPasarela ? "Verificar pago" : "Simular pago";
-  const notaVerificar = conPasarela
-    ? "Consulta a la pasarela si el cliente ya pagó (también se revisa sola cada minuto)."
-    : "Solo para pruebas: hace de cuenta que el pago llegó.";
+  const textoVerificar = "Verificar pago";
+  const notaVerificar = "Se revisa solo cada 5 segundos; usa el botón si quieres consultar ya.";
+
+  // Mientras espera un pago por Factus Pay, pregunta solo cada 5 segundos si ya llegó
+  const esperandoPagoEnLinea = !anulado && (esperaPago || pagoPendiente) && !!pedido?.pasarela_referencia;
+  useEffect(() => {
+    if (!esperandoPagoEnLinea) return;
+    const t = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const r = await fetch(`/api/pedidos/${pedidoId}/verificar-pago`, { method: "POST" });
+        if (!r.ok) return;
+        const data = await r.json();
+        // Cambió el estado o llegó el abono pendiente
+        if (data.pedido && (data.pedido.estado_pago !== pedido?.estado_pago || !data.pedido.pago_pendiente_monto)) {
+          setPedido(data.pedido);
+          onCambio();
+        }
+      } catch {
+        // Se reintenta en el siguiente ciclo
+      }
+    }, 5000);
+    return () => clearInterval(t);
+  }, [esperandoPagoEnLinea, pedidoId, pedido?.estado_pago, onCambio]);
 
   function cancelarPendiente() {
     accion(() => fetch(`/api/pedidos/${pedidoId}/pago-pendiente/cancelar`, { method: "POST" }));
   }
 
-  // SOLO PRUEBAS: mientras no esté Factus Pay, confirma el pago pendiente como si llegara de la pasarela.
-  function simularPago() {
-    accion(() => fetch(`/api/pedidos/${pedidoId}/simular-pago`, { method: "POST" }));
+  // Pregunta a Factus Pay si el pago pendiente ya llegó
+  function verificarPago() {
+    accion(() => fetch(`/api/pedidos/${pedidoId}/verificar-pago`, { method: "POST" }));
+  }
+
+  // Emite la factura de un pedido pagado que no la tiene (no la pidieron al comprar o quedó con error)
+  function emitirFactura() {
+    accion(() => fetch(`/api/pedidos/${pedidoId}/factura/emitir`, { method: "POST" }));
   }
 
   function entregar() {
@@ -110,7 +134,7 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
       fetch(`/api/pedidos/${pedidoId}/entregar`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ metodo_pago_final: esWeb ? "PSE" : metodo }),
+        body: JSON.stringify({ metodo_pago_final: esWeb ? "TRANSFERENCIA" : metodo }),
       })
     );
   }
@@ -173,7 +197,7 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
                 )}
               </div>
 
-              {pedido.numero_factura_dian && (
+              {pedido.numero_factura_dian ? (
                 <a
                   href={`/api/pos/factura/${pedido.id}`}
                   target="_blank"
@@ -182,6 +206,23 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
                 >
                   Ver factura {pedido.numero_factura_dian}
                 </a>
+              ) : (
+                !anulado &&
+                pedido.estado_pago === "PAGADO_TOTAL" &&
+                (pedido.factura_estado === "NO_SOLICITADA" || pedido.factura_estado === "ERROR") && (
+                  <div className="mb-4 rounded-lg border border-borde p-3 text-sm">
+                    <p className="mb-2 text-tinta-suave">
+                      {pedido.factura_estado === "NO_SOLICITADA"
+                        ? "El cliente no pidió factura electrónica."
+                        : "La factura electrónica no se pudo emitir."}
+                    </p>
+                    {puedeOperar && (
+                      <button onClick={emitirFactura} disabled={accionando} className="btn-plano w-full">
+                        {pedido.factura_estado === "NO_SOLICITADA" ? "Emitir factura electrónica" : "Reintentar factura"}
+                      </button>
+                    )}
+                  </div>
+                )
               )}
 
               {pedido.pagos.length > 0 && (
@@ -216,7 +257,7 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
                     ) : (
                       <p className="text-center text-xs text-tinta-suave">Generando el código QR…</p>
                     )}
-                    <button onClick={simularPago} disabled={accionando} className="btn-marca w-full py-3">
+                    <button onClick={verificarPago} disabled={accionando} className="btn-marca w-full py-3">
                       {accionando ? "Consultando…" : textoVerificar}
                     </button>
                     <p className="text-center text-xs text-tinta-suave">{notaVerificar}</p>
@@ -237,7 +278,7 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
                 ) : (
                   <p className="text-center text-xs text-tinta-suave">Generando el código QR…</p>
                 )}
-                <button onClick={simularPago} disabled={accionando} className="btn-marca w-full py-3">
+                <button onClick={verificarPago} disabled={accionando} className="btn-marca w-full py-3">
                   {accionando ? "Consultando…" : textoVerificar}
                 </button>
                 <p className="text-center text-xs text-tinta-suave">{notaVerificar}</p>

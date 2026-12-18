@@ -1,6 +1,8 @@
 from datetime import date, datetime
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException
+import hmac
+from starlette.concurrency import run_in_threadpool
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from models.ventas import Pedido, DetallePedido
@@ -110,39 +112,38 @@ def cancelar_pago_pendiente(
     _verificar_acceso_pedido(db, pedido_id, usuario)
     return ventas_service.cancelar_pago_pendiente(db, pedido_id)
 
-@router.post("/pedidos/{pedido_id}/simular-pago", response_model=PedidoResponse)
-def simular_pago(
+@router.post("/pagos/factus-pay/webhook")
+async def webhook_factus_pay(request: Request, key: str = "", db: Session = Depends(get_db)):
+    """
+    Aviso de Factus Pay cuando un recaudo queda pagado. Se configura en su panel con la URL pública
+    https://<api>/ventas/pagos/factus-pay/webhook y la llave de FACTUS_PAY_WEBHOOK_KEY (llega como ?key=).
+    El aviso no se usa como prueba del pago: se vuelve a consultar el recaudo antes de registrarlo.
+    """
+    llave = settings.FACTUS_PAY_WEBHOOK_KEY
+    if not llave or not hmac.compare_digest(key.encode(), llave.encode()):
+        raise HTTPException(status_code=401, detail="Llave inválida")
+    try:
+        cuerpo = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Cuerpo inválido")
+    referencia = ((cuerpo or {}).get("data") or {}).get("reference_code")
+    if not referencia:
+        raise HTTPException(status_code=400, detail="Falta reference_code")
+    await run_in_threadpool(ventas_service.confirmar_pago_por_webhook, db, str(referencia))
+    return {"recibido": True}
+
+@router.post("/pedidos/{pedido_id}/verificar-pago", response_model=PedidoResponse)
+def verificar_pago(
     pedido_id: int,
     db: Session = Depends(get_db),
     usuario: dict = Depends(requerir_rol(["CLIENTE", "CEO", "GERENTE", "VENDEDOR"]))
 ):
     """
-    SOLO PRUEBAS (PAGO_SIMULADO_ACTIVO=true), mientras no esté conectado Factus Pay: hace de cuenta que la
-    pasarela confirmó el pago pendiente de un pedido (web o transferencia en el POS). El cliente solo puede
-    simular sus pedidos web; el personal, los de su sucursal. En producción el flag está apagado y responde 404.
+    Pregunta a Factus Pay si ya llegó el pago pendiente del pedido y, si llegó, lo registra. Es lo mismo que hace
+    el sistema solo cada minuto; sirve para no esperar. El cliente solo puede verificar sus propios pedidos.
     """
-    pedido = _verificar_acceso_pedido(db, pedido_id, usuario)
-    if integ.wompi_activo():
-        # Con Wompi conectado no se simula nada: se pregunta a la pasarela si el pago ya llegó
-        return ventas_service.verificar_pago_en_linea(db, pedido_id, usuario["id"])
-    if not settings.PAGO_SIMULADO_ACTIVO:
-        raise HTTPException(status_code=404, detail="Not Found")
-    if usuario["rol"] == "CLIENTE" and pedido.origen != "ECOMMERCE":
-        raise HTTPException(status_code=400, detail="Solo se puede simular el pago de un pedido web")
-    if pedido.saldo_pendiente <= 0:
-        return pedido  # Ya estaba pagado: idempotente
-    if not pedido.pago_pendiente_monto and pedido.estado_pago != "PENDIENTE_PAGO_QR":
-        raise HTTPException(status_code=400, detail="Este pedido no tiene un pago en línea pendiente")
-    if pedido.origen == "POS":
-        caja_service.exigir_turno_abierto(db, usuario)
-    # Monto del cobro pendiente: el que se mandó a la pasarela (puede ser un abono), no necesariamente todo el saldo
-    monto = min(pedido.pago_pendiente_monto or pedido.saldo_pendiente, pedido.saldo_pendiente)
-    confirmacion = ConfirmacionPago(
-        pago_id=f"SIMULADO_{pedido_id}_{len(pedido.pagos)}",  # idempotente: reintentar no duplica el pago
-        monto=monto,
-        metodo_pago="PSE" if pedido.origen == "ECOMMERCE" else "TRANSFERENCIA",
-    )
-    return ventas_service.confirmar_y_descontar_pago(db=db, pedido_id=pedido_id, confirmacion=confirmacion, usuario_id=usuario["id"])
+    _verificar_acceso_pedido(db, pedido_id, usuario)
+    return ventas_service.verificar_pago_en_linea(db, pedido_id, usuario["id"])
 
 @router.post("/pedidos/{pedido_id}/entregar", response_model=PedidoResponse)
 def entregar_pedido(

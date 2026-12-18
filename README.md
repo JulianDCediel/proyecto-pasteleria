@@ -352,7 +352,7 @@ Cada compra acredita puntos (1 punto por cada $1.000, configurable). Los puntos 
 
 - **Facturación electrónica DIAN** mediante **Factus**. Al pagarse un pedido se emite la factura; el sistema guarda CUFE, número y enlace público.
 - **Factura por correo:** cuando la factura queda emitida, se envía automáticamente al correo del cliente con el **PDF adjunto**. El envío es idempotente (no se duplica) y se reintenta si algo falla.
-- **Nómina electrónica:** los pagos de nómina generan su comprobante DIAN (o se simulan localmente con `FACTUS_NOMINA_SIMULADA=true` en entornos sin acceso a esa API).
+- **Nómina electrónica:** los pagos de nómina generan su comprobante localmente. La integración con la API de nómina de Factus queda lista pero apagada, porque Factus solo la habilita con un paquete pago; se prende con `FACTUS_NOMINA_ACTIVA=true` y su rango en `FACTUS_NOMINA_RANGE_ID`.
 - **Correos** (recuperación de contraseña, verificación de cuenta, factura) se envían por SMTP. Sin SMTP configurado, el sistema los escribe en el log (modo desarrollo).
 
 ---
@@ -393,7 +393,8 @@ docker compose restart auth_service    # Reiniciar (solo relee variables de ento
 - `ANTICIPACION_MINIMA_DIAS_ECOMMERCE` (por defecto 3): días mínimos de anticipación para pedidos web.
 - `ABONO_MINIMO_FRACCION` (0.5): abono mínimo del primer pago en el POS.
 - `PESOS_POR_PUNTO` (1000): pesos de compra por cada punto.
-- `PAGO_SIMULADO_ACTIVO` (false): solo para pruebas; permite simular el pago de un pedido web sin pasarela real. **Debe quedar en false en producción.**
+- `FACTUS_PAY_EMAIL` y `FACTUS_PAY_PASSWORD`: cuenta de [Factus Pay](https://pay-developers.factus.com.co) para cobrar con QR Bre-B. Con ellas, cada pago en línea o por transferencia crea un recaudo con su QR, el sistema lo consulta cada minuto y registra el pago cuando llega; si el QR vence o falla, genera otro. En el sandbox, los pagos de prueba se hacen escaneando el QR con el [simulador de Factus Pay](https://pay-api-sandbox.factus.com.co/simulator). Factus Pay cobra desde $1.000. `FACTUS_PAY_URL` apunta al sandbox (`https://pay-api-sandbox.factus.com.co`); en producción, `https://pay-api.factus.com.co`.
+- `FACTUS_PAY_WEBHOOK_KEY`: opcional. Si el sistema está publicado con HTTPS, en el panel de Factus Pay se registra el webhook `https://<api>/ventas/pagos/factus-pay/webhook` con esta misma llave, y el pago se confirma en segundos sin esperar la consulta de cada minuto.
 
 ---
 

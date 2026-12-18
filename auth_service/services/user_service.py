@@ -71,6 +71,8 @@ def create_user(db: Session, user_in: UserCreate):
         nombre=user_in.nombre,
         hashed_password=get_password_hash(user_in.password),
         telefono=user_in.telefono,
+        tipo_documento=(user_in.tipo_documento or "CC") if (user_in.numero_documento or "").strip() else None,
+        numero_documento=(user_in.numero_documento or "").strip() or None,
         rol=user_in.rol,
         id_sucursal=user_in.id_sucursal,
         es_fantasma=False # Si se registra por la web, no es fantasma
@@ -102,7 +104,8 @@ def exigir_sucursal_si_aplica(rol: RolEnum, id_sucursal: Optional[int]):
 def buscar_clientes(db: Session, q: str, limit: int = 15):
     """Clientes por nombre, correo o teléfono (el teléfono se compara solo por sus dígitos)."""
     patron = f"%{q.strip()}%"
-    condiciones = [Usuario.email.ilike(patron), Usuario.nombre.ilike(patron), Usuario.telefono.ilike(patron)]
+    condiciones = [Usuario.email.ilike(patron), Usuario.nombre.ilike(patron), Usuario.telefono.ilike(patron),
+                   Usuario.numero_documento.ilike(patron)]
     digitos = "".join(c for c in q if c.isdigit())
     if len(digitos) >= 3:
         condiciones.append(func.regexp_replace(Usuario.telefono, r"\D", "", "g").like(f"%{digitos}%"))
@@ -154,12 +157,14 @@ def _obtener_cliente(db: Session, usuario_id: str) -> Usuario:
     return usuario
 
 def actualizar_contacto_cliente(db: Session, usuario_id: str, cambios: dict) -> Usuario:
-    """Nombre y teléfono del cliente; un texto vacío borra el dato."""
+    """Nombre, teléfono y documento del cliente; un texto vacío borra el dato."""
     usuario = _obtener_cliente(db, usuario_id)
-    for campo in ("nombre", "telefono"):
+    for campo in ("nombre", "telefono", "tipo_documento", "numero_documento"):
         if campo in cambios:
             valor = (cambios[campo] or "").strip()
             setattr(usuario, campo, valor or None)
+    if not usuario.numero_documento:
+        usuario.tipo_documento = None
     db.commit()
     db.refresh(usuario)
     return usuario
@@ -172,16 +177,23 @@ def anonimizar_cliente(db: Session, usuario_id: str) -> None:
     usuario.email = f"eliminado-{usuario.id}@example.com"  # dominio reservado: nunca recibe correos
     usuario.nombre = "Cliente eliminado"
     usuario.telefono = None
+    usuario.tipo_documento = None
+    usuario.numero_documento = None
     usuario.hashed_password = None
     usuario.is_active = False
     db.commit()
     revocar_todos_los_refresh(db, usuario.id)
 
 # --- FUNCIÓN UPSERT PARA EL CAJERO ---
-def upsert_cliente_fantasma(db: Session, email: str, telefono: str, nombre: str):
+def upsert_cliente_fantasma(db: Session, email: str, telefono: str, nombre: str,
+                            tipo_documento: Optional[str] = None, numero_documento: Optional[str] = None):
     usuario = get_user_by_email(db, email)
-    
+    numero_documento = (numero_documento or "").strip() or None
+
     if usuario:
+        if numero_documento:
+            usuario.tipo_documento = tipo_documento or "CC"
+            usuario.numero_documento = numero_documento
         # El usuario ya existía (sea fantasma o del E-commerce): se actualizan sus datos si el cajero los dio.
         if telefono: 
             usuario.telefono = telefono
@@ -196,6 +208,8 @@ def upsert_cliente_fantasma(db: Session, email: str, telefono: str, nombre: str)
         email=email.strip().lower(),
         nombre=nombre,
         telefono=telefono,
+        tipo_documento=(tipo_documento or "CC") if numero_documento else None,
+        numero_documento=numero_documento,
         hashed_password=None, 
         rol=RolEnum.CLIENTE,
         es_fantasma=True 

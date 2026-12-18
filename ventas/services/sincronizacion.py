@@ -66,7 +66,7 @@ def sincronizar_pedido(db: Session, pedido: Pedido):
                 pago.finanzas_registrado = True
 
     if pedido.estado_pago == "PAGADO_TOTAL":
-        if not pedido.cufe and (pedido.factura_intentos or 0) < settings.FACTURA_MAX_INTENTOS:
+        if pedido.requiere_factura is not False and not pedido.cufe and (pedido.factura_intentos or 0) < settings.FACTURA_MAX_INTENTOS:
             facturar(pedido)
         # Con la factura ya emitida, se envía al correo del cliente (una sola vez).
         if pedido.cufe and not pedido.factura_correo_enviado:
@@ -94,7 +94,7 @@ def _consulta_pendientes(db: Session):
         and_(Pedido.anulado.isnot(True), Pedido.estado_pago.in_(["ABONADO", "PAGADO_TOTAL"]), Pedido.inventario_descontado.isnot(True)),
         and_(Pedido.anulado.isnot(True), pago_sin_finanzas),
         and_(Pedido.anulado.isnot(True), Pedido.estado_pago == "PAGADO_TOTAL", Pedido.cufe.is_(None),
-             Pedido.factura_intentos < settings.FACTURA_MAX_INTENTOS),
+             Pedido.requiere_factura.isnot(False), Pedido.factura_intentos < settings.FACTURA_MAX_INTENTOS),
         and_(Pedido.anulado.isnot(True), Pedido.estado_pago == "PAGADO_TOTAL", Pedido.puntos_procesados.isnot(True)),
         # Factura emitida pero correo aún no enviado
         and_(Pedido.anulado.isnot(True), Pedido.estado_pago == "PAGADO_TOTAL",

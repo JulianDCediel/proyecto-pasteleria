@@ -81,109 +81,102 @@ CONFIG_TIENDA_DEFECTO = {
     "correo_firma": "Con cariño,\nEquipo {tienda}",
 }
 
-# ============================================================== WOMPI (pagos en línea)
-_cache_aceptacion: dict = {}
+# ============================================================== FACTUS PAY (pagos en línea con QR Bre-B)
+# Documentación: https://pay-developers.factus.com.co
+# Cada cobro es un "recaudo" con su propio código de referencia y un QR Bre-B que el cliente paga desde
+# la app de su banco. El pago se confirma consultando el recaudo (cada minuto) o con el webhook "paid".
+import threading
+from datetime import datetime, timezone, timedelta
 
-def wompi_activo() -> bool:
-    return bool(settings.WOMPI_PUBLIC_KEY and settings.WOMPI_PRIVATE_KEY and settings.WOMPI_INTEGRITY_SECRET)
+MONTO_MINIMO_FACTUS_PAY = 1000  # Factus Pay no acepta recaudos de menos de $1.000
+_token_pay: dict = {"valor": None}
+_candado_token = threading.Lock()
 
-def _wompi_es_sandbox() -> bool:
-    return "sandbox" in settings.WOMPI_API_URL
+def factus_pay_activo() -> bool:
+    return bool(settings.FACTUS_PAY_EMAIL and settings.FACTUS_PAY_PASSWORD)
 
-def _tokens_aceptacion() -> Optional[dict]:
-    """Tokens de aceptación (términos y tratamiento de datos) del comercio. Se guardan 10 minutos."""
-    import time
-    if _cache_aceptacion.get("hasta", 0) > time.time():
-        return _cache_aceptacion["tokens"]
-    try:
-        with httpx.Client() as client:
-            res = client.get(f"{settings.WOMPI_API_URL}/merchants/info", timeout=10.0,
-                             headers={"x-merchant-public-key": settings.WOMPI_PUBLIC_KEY})
-        if res.status_code == 404:  # algunas cuentas aún usan la ruta anterior
+def _token_factus_pay(renovar: bool = False) -> Optional[str]:
+    """El token de Factus Pay no vence, pero pedir uno nuevo revoca el anterior: se pide una vez y se guarda."""
+    with _candado_token:
+        if _token_pay["valor"] and not renovar:
+            return _token_pay["valor"]
+        try:
             with httpx.Client() as client:
-                res = client.get(f"{settings.WOMPI_API_URL}/merchants/{settings.WOMPI_PUBLIC_KEY}", timeout=10.0)
-        res.raise_for_status()
-        datos = res.json().get("data", {})
-        tokens = {
-            "acceptance_token": (datos.get("presigned_acceptance") or {}).get("acceptance_token"),
-            "accept_personal_auth": (datos.get("presigned_personal_data_auth") or {}).get("acceptance_token"),
-        }
-        if not tokens["acceptance_token"]:
-            logger.error("Wompi no devolvió el token de aceptación: %s", res.text[:300])
+                res = client.post(f"{settings.FACTUS_PAY_URL}/auth", timeout=10.0,
+                                  headers={"Accept": "application/json"},
+                                  json={"email": settings.FACTUS_PAY_EMAIL, "password": settings.FACTUS_PAY_PASSWORD})
+            if res.status_code != 200:
+                logger.error("Factus Pay rechazó el inicio de sesión (%s): %s", res.status_code, res.text[:300])
+                return None
+            _token_pay["valor"] = res.json().get("token")
+            return _token_pay["valor"]
+        except (httpx.HTTPError, ValueError) as e:
+            logger.error("No se pudo iniciar sesión en Factus Pay: %s", e)
             return None
-        _cache_aceptacion.update(tokens=tokens, hasta=time.time() + 600)
-        return tokens
-    except httpx.HTTPError as e:
-        logger.error("No se pudieron obtener los tokens de aceptación de Wompi: %s", e)
-        return None
 
-def _qr_de(transaccion: dict) -> Optional[str]:
-    """Imagen del QR (Wompi la entrega en base64, en formato SVG) como data URL lista para un <img>."""
-    extra = (transaccion.get("payment_method") or {}).get("extra") or {}
-    imagen = extra.get("qr_image")
-    if not imagen:
-        return None
-    if imagen.startswith("data:"):
-        return imagen
-    tipo = "image/svg+xml" if imagen.startswith("PD94") or imagen.startswith("PHN2") else "image/png"
-    return f"data:{tipo};base64,{imagen}"
+def _peticion_factus_pay(metodo: str, ruta: str, **kwargs) -> Optional[httpx.Response]:
+    """Llamada autenticada. Si el token fue revocado (401), pide uno nuevo y reintenta una vez."""
+    for intento in range(2):
+        token = _token_factus_pay(renovar=intento == 1)
+        if not token:
+            return None
+        try:
+            with httpx.Client() as client:
+                res = client.request(metodo, f"{settings.FACTUS_PAY_URL}{ruta}", timeout=15.0,
+                                     headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}, **kwargs)
+        except httpx.HTTPError as e:
+            logger.warning("Factus Pay no respondió (%s %s): %s", metodo, ruta, e)
+            return None
+        if res.status_code != 401:
+            return res
+    return res
 
-def consultar_cobro_wompi(transaccion_id: str) -> Optional[dict]:
-    """Estado de una transacción: {id, status, amount, qr}. None si Wompi no responde."""
+def _fecha_factus_pay(valor: Optional[str]) -> Optional[datetime]:
+    """Factus Pay manda las fechas como '28-10-2026 08:23:04 PM' (hora de Colombia) o en ISO 8601. Devuelve UTC."""
+    if not valor:
+        return None
     try:
-        with httpx.Client() as client:
-            res = client.get(f"{settings.WOMPI_API_URL}/transactions/{transaccion_id}", timeout=10.0,
-                             headers={"Authorization": f"Bearer {settings.WOMPI_PRIVATE_KEY}", "Accept": "application/json"})
-        res.raise_for_status()
-        t = res.json().get("data", {})
-        return {"id": t.get("id"), "status": t.get("status"), "amount": (t.get("amount_in_cents") or 0) / 100,
-                "qr": _qr_de(t), "mensaje": t.get("status_message")}
-    except (httpx.HTTPError, ValueError) as e:
-        logger.warning("No se pudo consultar la transacción %s en Wompi: %s", transaccion_id, e)
+        return datetime.fromisoformat(valor.replace("Z", "+00:00")).astimezone(timezone.utc)
+    except ValueError:
+        pass
+    try:
+        local = datetime.strptime(valor, "%d-%m-%Y %I:%M:%S %p")
+        return (local + timedelta(hours=5)).replace(tzinfo=timezone.utc)  # Colombia es UTC-5 todo el año
+    except ValueError:
         return None
 
-def crear_cobro_wompi(pedido, monto: float) -> Optional[dict]:
-    """Crea en Wompi un cobro por QR Bancolombia. Devuelve {id, qr} (el QR puede tardar unos segundos en salir)."""
-    import hashlib
+def _recaudo(datos: dict) -> dict:
+    return {"referencia": datos.get("reference_code"), "status": datos.get("status"),
+            "amount": float(datos.get("amount") or 0), "qr": datos.get("qr"),
+            "expira": _fecha_factus_pay(datos.get("qr_expires_at"))}
+
+def consultar_cobro_factus_pay(referencia: str) -> Optional[dict]:
+    """Estado de un recaudo: {referencia, status (ready, paid o failed), amount, qr, expira}. None si no responde."""
+    res = _peticion_factus_pay("GET", f"/v1/collections/{urllib.parse.quote(referencia, safe='')}")
+    if res is None:
+        return None
+    if res.status_code == 404:
+        return {"referencia": referencia, "status": "no_existe", "amount": 0, "qr": None, "expira": None}
+    if res.status_code >= 400:
+        logger.warning("Factus Pay no devolvió el recaudo %s (%s): %s", referencia, res.status_code, res.text[:300])
+        return None
+    return _recaudo(res.json().get("data") or {})
+
+def crear_cobro_factus_pay(pedido, monto: float) -> Optional[dict]:
+    """Crea un recaudo con QR Bre-B por el monto indicado (en pesos). Devuelve {referencia, qr, expira} o None."""
     import time
-    tokens = _tokens_aceptacion()
-    if not tokens:
-        return None
-    cfg = configuracion_tienda()
-    centavos = int(round(float(monto) * 100))
     referencia = f"PED-{pedido.id}-{int(time.time())}"
-    firma = hashlib.sha256(f"{referencia}{centavos}COP{settings.WOMPI_INTEGRITY_SECRET}".encode()).hexdigest()
-    correo = (obtener_contacto_cliente(pedido.cliente_id) or {}).get("email") or cfg.get("email") or "sin-correo@example.com"
-    metodo = {"type": "BANCOLOMBIA_QR", "payment_description": f"Pedido #{pedido.id} - {cfg['nombre']}"[:64]}
-    if _wompi_es_sandbox():
-        metodo["sandbox_status"] = settings.WOMPI_SANDBOX_STATUS
-    cuerpo = {
-        "amount_in_cents": centavos, "currency": "COP", "customer_email": correo, "reference": referencia,
-        "signature": firma, "payment_method": metodo, "acceptance_token": tokens["acceptance_token"],
-    }
-    if tokens.get("accept_personal_auth"):
-        cuerpo["accept_personal_auth"] = tokens["accept_personal_auth"]
-    try:
-        with httpx.Client() as client:
-            res = client.post(f"{settings.WOMPI_API_URL}/transactions", json=cuerpo, timeout=15.0,
-                              headers={"Authorization": f"Bearer {settings.WOMPI_PRIVATE_KEY}"})
-        if res.status_code >= 400:
-            logger.error("Wompi rechazó el cobro del pedido %s (%s): %s", pedido.id, res.status_code, res.text[:500])
-            return None
-        t = res.json().get("data", {})
-    except (httpx.HTTPError, ValueError) as e:
-        logger.error("No se pudo crear el cobro del pedido %s en Wompi: %s", pedido.id, e)
+    cuerpo = {"reference_code": referencia, "amount": round(float(monto), 2),
+              "expiration": settings.FACTUS_PAY_EXPIRACION_SEGUNDOS}
+    res = _peticion_factus_pay("POST", "/v1/collections", json=cuerpo)
+    if res is None:
         return None
-    # El QR no viene en la respuesta: se consulta unos segundos hasta que Wompi lo genere
-    qr = _qr_de(t)
-    for _ in range(8):
-        if qr:
-            break
-        time.sleep(1)
-        consulta = consultar_cobro_wompi(t["id"])
-        qr = consulta and consulta.get("qr")
-    logger.info("Cobro Wompi %s creado para el pedido %s (%s COP)%s", t.get("id"), pedido.id, monto, "" if qr else " - QR aún no disponible")
-    return {"id": t.get("id"), "qr": qr}
+    if res.status_code >= 400:
+        logger.error("Factus Pay rechazó el cobro del pedido %s (%s): %s", pedido.id, res.status_code, res.text[:500])
+        return None
+    datos = _recaudo(res.json().get("data") or {})
+    logger.info("Cobro Factus Pay %s creado para el pedido %s (%s COP)", referencia, pedido.id, monto)
+    return datos
 
 def configuracion_tienda() -> dict:
     """Marca y textos configurados en el panel (catalogo_web). Si no responde, valores genéricos: el correo sale igual."""
@@ -411,8 +404,8 @@ def _cliente_factus(facturar_a: Optional[dict], pedido=None) -> dict:
         cliente = {
             "identification_document_code": "13",
             "identification": "222222222222",
-            "company": "Consumidor Final",
-            "trade_name": "Consumidor Final",
+            # Persona natural (legal_organization_code 2): Factus exige 'names', no 'company'
+            "names": "Consumidor Final",
             "address": direccion or cfg.get("direccion") or "No informado",
             "legal_organization_code": "2",
             "tribute_code": "ZZ",
@@ -530,14 +523,39 @@ def parsear_respuesta_factus(data: dict) -> dict:
         "raw": data,
     }
 
+def _eliminar_facturas_pendientes(client: httpx.Client, headers: dict) -> int:
+    """Factus no deja crear una factura mientras haya otra sin validar ante la DIAN (409). Su documentación indica
+    eliminar la pendiente por su referencia y volver a crear la nueva. Se borran solo las que tienen is_validated false."""
+    res = client.get(f"{settings.FACTUS_API_URL}/v2/bills", params={"filter[status]": "0"}, headers=headers, timeout=30.0)
+    if res.status_code >= 400:
+        logger.error("No se pudieron listar las facturas pendientes de Factus (%s): %s", res.status_code, res.text[:300])
+        return 0
+    datos = res.json().get("data") or {}
+    facturas = datos.get("data") if isinstance(datos, dict) else datos
+    borradas = 0
+    for f in facturas or []:
+        referencia = f.get("reference_code")
+        if not referencia or f.get("is_validated") or f.get("status") == 1:
+            continue
+        r = client.delete(f"{settings.FACTUS_API_URL}/v2/bills/destroy/reference/{urllib.parse.quote(referencia, safe='')}",
+                          headers=headers, timeout=30.0)
+        if r.status_code < 400:
+            borradas += 1
+            logger.warning("Factus: se eliminó la factura pendiente %s (%s) para poder emitir la nueva", f.get("number"), referencia)
+        else:
+            logger.error("Factus no eliminó la factura pendiente %s (%s): %s", referencia, r.status_code, r.text[:300])
+    return borradas
+
 def _enviar_a_factus(ruta: str, payload: dict) -> dict:
     token = obtener_token_factus()
     if not token:
         return {"ok": False, "error": "No se pudo autenticar con Factus (revisa credenciales/URL)"}
     try:
         with httpx.Client() as client:
-            res = client.post(f"{settings.FACTUS_API_URL}{ruta}", json=payload, timeout=30.0,
-                              headers={"Authorization": f"Bearer {token}", "Accept": "application/json"})
+            headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
+            res = client.post(f"{settings.FACTUS_API_URL}{ruta}", json=payload, timeout=30.0, headers=headers)
+            if res.status_code == 409 and "pendiente" in res.text.lower() and _eliminar_facturas_pendientes(client, headers):
+                res = client.post(f"{settings.FACTUS_API_URL}{ruta}", json=payload, timeout=30.0, headers=headers)
         if res.status_code >= 400:
             logger.error("Factus rechazó %s (%s): %s", ruta, res.status_code, res.text)
             return {"ok": False, "error": f"HTTP {res.status_code}: {res.text}"}

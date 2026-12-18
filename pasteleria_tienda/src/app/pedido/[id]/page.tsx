@@ -4,7 +4,7 @@ import Link from "next/link";
 import { leerSesion } from "@/lib/sesion";
 import { api } from "@/lib/gateway";
 import { cop, soloFecha } from "@/lib/formato";
-import BotonSimularPago from "@/components/BotonSimularPago";
+import EsperandoPago from "@/components/EsperandoPago";
 
 interface Detalle { id: number; nombre_producto?: string | null; cantidad: number; subtotal: number }
 interface Pedido {
@@ -62,7 +62,7 @@ export default async function PedidoPage({ params }: { params: { id: string } })
                 <QrPago valor={pedido.qr_pago_url} />
               </div>
             )}
-            <BotonSimularPago pedidoId={pedido.id} conPasarela={String(pedido.qr_pago_url || "").startsWith("data:")} />
+            <EsperandoPago pedidoId={pedido.id} qrActual={pedido.qr_pago_url} />
           </div>
         )}
       </div>

@@ -10,6 +10,9 @@ class PerfilCliente(Base):
     
     nombre = Column(String, nullable=True)  # Nombre del cliente (se hereda de la cuenta)
     telefono = Column(String, unique=True, index=True, nullable=True) # Clave para el Bot
+    # Documento para la factura electrónica (también vive en la cuenta del cliente en auth)
+    tipo_documento = Column(String, nullable=True)
+    numero_documento = Column(String, nullable=True)
     direccion_envio_principal = Column(String, nullable=True)
     ciudad = Column(String, default="Bogotá")
     

@@ -45,7 +45,8 @@ def _enviar_enlace(email: str, asunto: str, intro: str, token: str):
 @router.post("/register", response_model=UserResponse, responses={202: {"description": "Cuenta de tienda física: se envió enlace de verificación al correo"}})
 def register(datos: RegistroPublico, db: Session = Depends(get_db)):
     """Registro público: siempre crea un CLIENTE (rol y sucursal no se aceptan)."""
-    user_in = UserCreate(email=datos.email, password=datos.password, telefono=datos.telefono, nombre=datos.nombre, rol=RolEnum.CLIENTE)
+    user_in = UserCreate(email=datos.email, password=datos.password, telefono=datos.telefono, nombre=datos.nombre, rol=RolEnum.CLIENTE,
+                         tipo_documento=datos.tipo_documento, numero_documento=datos.numero_documento)
     user = svc.get_user_by_email(db, email=user_in.email)
     
     if user:
@@ -112,7 +113,13 @@ def mi_cuenta(db: Session = Depends(get_db), actual: dict = Depends(obtener_usua
 def actualizar_mi_cuenta(datos: PerfilUpdate, db: Session = Depends(get_db), actual: dict = Depends(obtener_usuario_actual)):
     usuario = svc.get_user_by_id(db, actual["id"])
     for campo, valor in datos.model_dump(exclude_unset=True).items():
+        if campo == "numero_documento":
+            valor = (valor or "").strip() or None
         setattr(usuario, campo, valor)
+    if usuario.numero_documento and not usuario.tipo_documento:
+        usuario.tipo_documento = "CC"
+    if not usuario.numero_documento:
+        usuario.tipo_documento = None
     db.commit()
     db.refresh(usuario)
     return usuario
@@ -188,6 +195,8 @@ def obtener_contacto_usuario(usuario_id: str, db: Session = Depends(get_db), _: 
         "nombre": usuario.nombre or usuario.email.split("@")[0],
         "email": usuario.email,
         "telefono": usuario.telefono,
+        "tipo_documento": usuario.tipo_documento,
+        "numero_documento": usuario.numero_documento,
         "rol": usuario.rol.value,
         "activo": usuario.is_active,
     }
@@ -197,7 +206,8 @@ def actualizar_contacto_cliente(usuario_id: str, datos: ContactoClienteUpdate, d
                                 _: None = Depends(requerir_clave_interna)):
     """El servicio de clientes sincroniza aquí el nombre y teléfono que el personal edita en el panel."""
     usuario = svc.actualizar_contacto_cliente(db, usuario_id, datos.model_dump(exclude_unset=True))
-    return {"id": str(usuario.id), "nombre": usuario.nombre, "telefono": usuario.telefono}
+    return {"id": str(usuario.id), "nombre": usuario.nombre, "telefono": usuario.telefono,
+            "tipo_documento": usuario.tipo_documento, "numero_documento": usuario.numero_documento}
 
 @router.post("/internal/usuarios/{usuario_id}/anonimizar")
 def anonimizar_cliente(usuario_id: str, db: Session = Depends(get_db), _: None = Depends(requerir_clave_interna)):
@@ -213,7 +223,8 @@ def crear_o_buscar_cliente_express(
     usuario_actual: dict = Depends(requerir_rol(STAFF_POS))
 ):
     """El cajero registra o actualiza rápido a un cliente (cuenta sin contraseña hasta que la reclame)."""
-    return svc.upsert_cliente_fantasma(db=db, email=datos.email, telefono=datos.telefono, nombre=datos.nombre)
+    return svc.upsert_cliente_fantasma(db=db, email=datos.email, telefono=datos.telefono, nombre=datos.nombre,
+                                       tipo_documento=datos.tipo_documento, numero_documento=datos.numero_documento)
 
 # ============================================================= CONTRASEÑAS
 @router.post("/cambiar-password")

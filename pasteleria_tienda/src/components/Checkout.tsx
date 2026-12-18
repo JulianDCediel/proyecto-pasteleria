@@ -25,6 +25,12 @@ export default function Checkout({ domicilio, notaDomicilio }: { domicilio: bool
   const [entrega, setEntrega] = useState<Entrega>("RECOGER");
   const [direccion, setDireccion] = useState("");
   const [notas, setNotas] = useState("");
+  // Factura electrónica: por defecto a nombre de "Consumidor final"; el cliente puede pedirla con sus datos
+  const [quiereFactura, setQuiereFactura] = useState(true);
+  const [aMiNombre, setAMiNombre] = useState(false);
+  const [docTipo, setDocTipo] = useState("CC");
+  const [docNumero, setDocNumero] = useState("");
+  const [docNombre, setDocNombre] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
 
@@ -90,6 +96,9 @@ export default function Checkout({ domicilio, notaDomicilio }: { domicilio: bool
     if (entrega === "DOMICILIO" && direccion.trim().length < 5) {
       return setError("Indica la dirección de entrega.");
     }
+    if (quiereFactura && aMiNombre && (docNumero.trim().length < 3 || docNombre.trim().length < 2)) {
+      return setError("Completa el documento y el nombre para la factura.");
+    }
 
     setEnviando(true);
     try {
@@ -105,7 +114,12 @@ export default function Checkout({ domicilio, notaDomicilio }: { domicilio: bool
           fecha_entrega_programada: `${fecha}T12:00:00-05:00`,
           notas: notas.trim() || null,
           // Pago web = 100% del total. El backend genera el QR de pago.
-          pago_inicial: { monto: total, metodo_pago: "PSE" },
+          pago_inicial: { monto: total, metodo_pago: "TRANSFERENCIA" },
+          requiere_factura: quiereFactura,
+          facturar_a:
+            quiereFactura && aMiNombre
+              ? { tipo_documento: docTipo, numero_documento: docNumero.trim(), nombre: docNombre.trim() }
+              : null,
         }),
       });
       const data = await r.json();
@@ -212,6 +226,43 @@ export default function Checkout({ domicilio, notaDomicilio }: { domicilio: bool
       <div className="tarjeta mb-4 p-5">
         <p className="etiqueta">Notas (opcional)</p>
         <textarea className="campo" rows={2} placeholder="Mensaje en la torta, alergias, preferencias…" value={notas} onChange={(e) => setNotas(e.target.value)} />
+      </div>
+
+      {/* Factura electrónica */}
+      <div className="tarjeta mb-4 space-y-3 p-5">
+        <label className="flex items-center gap-2 font-semibold">
+          <input type="checkbox" checked={quiereFactura} onChange={(e) => setQuiereFactura(e.target.checked)} />
+          Quiero factura electrónica
+        </label>
+        {quiereFactura && (
+          <>
+            <p className="text-xs text-tinta-suave">
+              Te llega al correo cuando se confirme el pago. Sale a tu nombre si tienes tu documento en Mi cuenta; si no, a
+              nombre de “Consumidor final”.
+            </p>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={aMiNombre} onChange={(e) => setAMiNombre(e.target.checked)} />
+              Con otros datos (por ejemplo, a nombre de mi empresa)
+            </label>
+            {aMiNombre && (
+              <div className="space-y-2">
+                <select className="campo" value={docTipo} onChange={(e) => setDocTipo(e.target.value)}>
+                  <option value="CC">Cédula</option>
+                  <option value="NIT">NIT</option>
+                  <option value="CE">Cédula de extranjería</option>
+                  <option value="PASAPORTE">Pasaporte</option>
+                </select>
+                <input className="campo" placeholder="Número de documento" value={docNumero} onChange={(e) => setDocNumero(e.target.value)} />
+                <input
+                  className="campo"
+                  placeholder={docTipo === "NIT" ? "Razón social" : "Nombre completo"}
+                  value={docNombre}
+                  onChange={(e) => setDocNombre(e.target.value)}
+                />
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* Resumen y confirmar */}

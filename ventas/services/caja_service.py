@@ -40,7 +40,11 @@ def _pagos_del_turno(db: Session, turno_id: int):
 def resumen_turno(db: Session, turno: TurnoCaja) -> dict:
     filas = (_pagos_del_turno(db, turno.id).with_entities(HistorialPago.metodo_pago, func.count(HistorialPago.id), func.sum(HistorialPago.monto))
              .group_by(HistorialPago.metodo_pago).all())
-    por_metodo = [{"metodo_pago": m, "pagos": n, "total": _r(t)} for m, n, t in filas]
+    # Siempre se muestran los dos medios de pago, aunque alguno no tenga ventas en el turno
+    por_metodo = {m: {"metodo_pago": m, "pagos": 0, "total": 0.0} for m in ("EFECTIVO", "TRANSFERENCIA")}
+    for m, n, t in filas:
+        por_metodo[m] = {"metodo_pago": m, "pagos": n, "total": _r(t)}
+    por_metodo = list(por_metodo.values())
     efectivo = sum(x["total"] for x in por_metodo if x["metodo_pago"] == "EFECTIVO")
     return {
         "turno": turno,

@@ -53,7 +53,14 @@ export async function iniciarSesion(username: string, password: string): Promise
 }
 
 /** Registro público (siempre crea CLIENTE). Devuelve un posible mensaje de verificación. */
-export async function registrar(datos: { email: string; password: string; nombre?: string; telefono?: string }) {
+export async function registrar(datos: {
+  email: string;
+  password: string;
+  nombre?: string;
+  telefono?: string;
+  tipo_documento?: string;
+  numero_documento?: string;
+}) {
   const r = await fetch(`${GATEWAY}/auth/register`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },

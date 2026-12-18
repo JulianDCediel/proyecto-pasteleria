@@ -14,7 +14,7 @@ export default function ModalCliente({ onCerrar, onElegir, onConsumidorFinal }: 
   const [resultados, setResultados] = useState<Cliente[]>([]);
   const [buscando, setBuscando] = useState(false);
   const [modoNuevo, setModoNuevo] = useState(false);
-  const [nuevo, setNuevo] = useState({ nombre: "", email: "", telefono: "" });
+  const [nuevo, setNuevo] = useState({ nombre: "", email: "", telefono: "", tipo_documento: "CC", numero_documento: "" });
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>();
@@ -51,7 +51,7 @@ export default function ModalCliente({ onCerrar, onElegir, onConsumidorFinal }: 
       const r = await fetch("/api/pos/clientes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(nuevo),
+        body: JSON.stringify({ ...nuevo, numero_documento: nuevo.numero_documento.trim() || null }),
       });
       const data = await r.json();
       if (!r.ok) {
@@ -81,7 +81,7 @@ export default function ModalCliente({ onCerrar, onElegir, onConsumidorFinal }: 
               <input
                 autoFocus
                 className="campo"
-                placeholder="Nombre, teléfono o correo…"
+                placeholder="Nombre, documento, teléfono o correo…"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
               />
@@ -98,6 +98,7 @@ export default function ModalCliente({ onCerrar, onElegir, onConsumidorFinal }: 
                     >
                       <p className="text-sm font-semibold">{c.nombre || c.email}</p>
                       <p className="text-xs text-tinta-suave">
+                        {c.numero_documento ? `${c.tipo_documento || "CC"} ${c.numero_documento} · ` : ""}
                         {c.telefono || "sin teléfono"} · {c.email}
                       </p>
                     </button>
@@ -110,6 +111,24 @@ export default function ModalCliente({ onCerrar, onElegir, onConsumidorFinal }: 
               <input className="campo" placeholder="Nombre completo" value={nuevo.nombre} onChange={(e) => setNuevo({ ...nuevo, nombre: e.target.value })} />
               <input className="campo" placeholder="Teléfono" inputMode="tel" value={nuevo.telefono} onChange={(e) => setNuevo({ ...nuevo, telefono: e.target.value })} />
               <input className="campo" placeholder="Correo" type="email" value={nuevo.email} onChange={(e) => setNuevo({ ...nuevo, email: e.target.value })} />
+              <div>
+                <span className="etiqueta">Documento (opcional, para la factura electrónica)</span>
+                <div className="grid grid-cols-[8rem_1fr] gap-2">
+                  <select className="campo" value={nuevo.tipo_documento} onChange={(e) => setNuevo({ ...nuevo, tipo_documento: e.target.value })}>
+                    <option value="CC">Cédula</option>
+                    <option value="NIT">NIT</option>
+                    <option value="CE">C. extranjería</option>
+                    <option value="PASAPORTE">Pasaporte</option>
+                  </select>
+                  <input
+                    className="campo"
+                    placeholder={nuevo.tipo_documento === "NIT" ? "NIT sin dígito de verificación" : "Número"}
+                    inputMode="numeric"
+                    value={nuevo.numero_documento}
+                    onChange={(e) => setNuevo({ ...nuevo, numero_documento: e.target.value })}
+                  />
+                </div>
+              </div>
               {error && <p className="rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-600">{error}</p>}
             </>
           )}

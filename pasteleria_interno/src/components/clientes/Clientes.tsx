@@ -10,6 +10,8 @@ interface Perfil {
   id: string;
   nombre: string | null;
   telefono: string | null;
+  tipo_documento?: string | null;
+  numero_documento?: string | null;
   direccion_envio_principal: string | null;
   ciudad: string | null;
   puntos_acumulados: number;
@@ -212,6 +214,7 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
                 <div>
                   <p className="text-lg font-bold">{perfil.nombre || "Cliente sin nombre"}</p>
                   <p className="text-sm text-tinta-suave">
+                    {perfil.numero_documento ? `${perfil.tipo_documento || "CC"} ${perfil.numero_documento} · ` : ""}
                     {perfil.telefono || "Sin teléfono"} · {perfil.ciudad || "Sin ciudad"}
                   </p>
                   <p className="text-sm text-tinta-suave">Cliente desde {fechaHora(perfil.fecha_registro)}</p>

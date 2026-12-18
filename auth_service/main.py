@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from sqlalchemy import text
 from api.routes import router as auth_router
 from db.session import engine, Base, SessionLocal
 from core.config import settings
@@ -6,6 +7,11 @@ from core.security import get_password_hash
 from models.user import Usuario, RolEnum
 
 Base.metadata.create_all(bind=engine)
+
+# Columnas agregadas después de crear la tabla
+with engine.begin() as conn:
+    conn.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS tipo_documento VARCHAR"))
+    conn.execute(text("ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS numero_documento VARCHAR"))
 
 def _crear_ceo_inicial():
     """Crea el primer CEO desde ADMIN_EMAIL/ADMIN_PASSWORD si todavía no existe ninguno."""

@@ -47,7 +47,7 @@ def borrar_direccion(direccion_id: int, db: Session = Depends(get_db), usuario: 
 # --------------------------------------------- PUNTO DE VENTA (cajero / vendedor)
 @router.get("/perfiles/{cliente_id}", response_model=PerfilClienteResponse)
 def leer_perfil_cliente_pos(cliente_id: str, db: Session = Depends(get_db), _: dict = Depends(requerir_rol(STAFF))):
-    return svc.obtener_perfil(db, cliente_id)
+    return svc.obtener_perfil_con_documento(db, cliente_id)
 
 @router.put("/perfiles/{cliente_id}", response_model=PerfilClienteResponse)
 def actualizar_perfil_cliente_pos(cliente_id: str, datos: PerfilClienteUpdate, db: Session = Depends(get_db), _: dict = Depends(requerir_rol(STAFF))):

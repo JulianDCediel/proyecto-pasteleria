@@ -1,7 +1,9 @@
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from uuid import UUID
 from models.user import RolEnum
-from typing import Optional
+from typing import Optional, Literal
+
+TipoDocumento = Literal["CC", "NIT", "CE", "TI", "PASAPORTE"]
 
 def validar_password(v: str) -> str:
     """Mínimo 8 caracteres, con al menos una letra y un número."""
@@ -19,6 +21,9 @@ class RegistroPublico(BaseModel):
     password: str
     telefono: Optional[str] = None
     nombre: Optional[str] = Field(default=None, max_length=120)
+    # Opcional: con el documento, las facturas electrónicas salen a nombre del cliente
+    tipo_documento: Optional[TipoDocumento] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
 
     @field_validator("password")
     @classmethod
@@ -33,6 +38,8 @@ class UserCreate(BaseModel):
     nombre: Optional[str] = Field(default=None, max_length=120)
     rol: RolEnum = RolEnum.CLIENTE
     id_sucursal: Optional[int] = None
+    tipo_documento: Optional[TipoDocumento] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
 
     @field_validator("password")
     @classmethod
@@ -49,17 +56,24 @@ class ContactoClienteUpdate(BaseModel):
     """Datos de contacto de un cliente que el personal puede corregir desde el panel."""
     nombre: Optional[str] = Field(default=None, max_length=120)
     telefono: Optional[str] = Field(default=None, max_length=20)
+    tipo_documento: Optional[TipoDocumento] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
 
 class PerfilUpdate(BaseModel):
     """Lo que cada persona puede editar de sí misma."""
     nombre: Optional[str] = Field(default=None, max_length=120)
     telefono: Optional[str] = None
+    tipo_documento: Optional[TipoDocumento] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
 
 # --- Esquema para que el cajero registre datos rápidos en el POS ---
 class ClienteExpressCreate(BaseModel):
     email: EmailStr
     telefono: str
     nombre: str
+    # Opcional: con el documento, la factura electrónica sale a nombre del cliente
+    tipo_documento: Optional[TipoDocumento] = None
+    numero_documento: Optional[str] = Field(default=None, max_length=20)
 
 class UserResponse(BaseModel):
     id: UUID
@@ -70,6 +84,8 @@ class UserResponse(BaseModel):
     
     nombre: Optional[str] = None
     telefono: Optional[str] = None
+    tipo_documento: Optional[str] = None
+    numero_documento: Optional[str] = None
     es_fantasma: Optional[bool] = False
 
     class Config:
@@ -81,6 +97,8 @@ class ClienteBusqueda(BaseModel):
     nombre: Optional[str] = None
     email: EmailStr
     telefono: Optional[str] = None
+    tipo_documento: Optional[str] = None
+    numero_documento: Optional[str] = None
     es_fantasma: Optional[bool] = False
 
     class Config:

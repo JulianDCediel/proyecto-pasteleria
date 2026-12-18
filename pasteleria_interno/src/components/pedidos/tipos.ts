@@ -33,7 +33,7 @@ export interface Pedido {
   estado_logistico: string;
   venta_vitrina?: boolean;
   pago_pendiente_monto?: number | null;
-  wompi_transaccion_id?: string | null;
+  pasarela_referencia?: string | null;
   qr_pago_url?: string | null;
   tipo_entrega: string | null;
   direccion_entrega: string | null;
@@ -41,6 +41,8 @@ export interface Pedido {
   notas: string | null;
   numero_factura_dian: string | null;
   factura_estado: string | null;
+  factura_error?: string | null;
+  requiere_factura?: boolean | null;
   anulado: boolean;
   fecha_creacion: string;
   detalles: DetallePedido[];

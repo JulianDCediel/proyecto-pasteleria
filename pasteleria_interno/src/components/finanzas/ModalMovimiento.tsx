@@ -96,9 +96,13 @@ export default function ModalMovimiento({ sucursales, onCerrar, onHecho }: Props
                 ))}
               </select>
             </div>
-            <div className="w-28">
+            <div className="w-40">
               <label className="etiqueta">Medio</label>
-              <input className="campo" placeholder="Efectivo…" value={metodo} onChange={(e) => setMetodo(e.target.value)} />
+              <select className="campo" value={metodo} onChange={(e) => setMetodo(e.target.value)}>
+                <option value="">Sin especificar</option>
+                <option value="EFECTIVO">Efectivo</option>
+                <option value="TRANSFERENCIA">Transferencia</option>
+              </select>
             </div>
           </div>
           {error && <p className="rounded-lg bg-marca-50 px-3 py-2 text-sm text-marca-600">{error}</p>}

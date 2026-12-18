@@ -32,9 +32,9 @@ def expirar_pedidos_sin_pago(db: Session) -> int:
     return n
 
 def revisar_pagos_en_linea(db: Session) -> int:
-    """Cada minuto: pregunta a Wompi por los cobros pendientes. Devuelve cuántos pagos se confirmaron."""
+    """Cada minuto: pregunta a Factus Pay por los cobros pendientes. Devuelve cuántos pagos se confirmaron."""
     from services import integraciones as integ
-    if not integ.wompi_activo():
+    if not integ.factus_pay_activo():
         return 0
     pendientes = db.query(Pedido.id).filter(
         Pedido.anulado.isnot(True), Pedido.pago_pendiente_monto > 0,

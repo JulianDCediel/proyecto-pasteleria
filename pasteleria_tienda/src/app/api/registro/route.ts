@@ -4,7 +4,7 @@ import { registrar, iniciarSesion, ErrorApi } from "@/lib/gateway";
 // Registro público (crea CLIENTE). Si el correo ya existía como cuenta de tienda física,
 // el backend responde 202 y envía un enlace de verificación en vez de crear la cuenta.
 export async function POST(req: NextRequest) {
-  let body: { email?: string; password?: string; nombre?: string; telefono?: string };
+  let body: { email?: string; password?: string; nombre?: string; telefono?: string; tipo_documento?: string; numero_documento?: string };
   try {
     body = await req.json();
   } catch {
@@ -19,6 +19,8 @@ export async function POST(req: NextRequest) {
       password: body.password,
       nombre: body.nombre,
       telefono: body.telefono,
+      tipo_documento: body.numero_documento ? body.tipo_documento : undefined,
+      numero_documento: body.numero_documento || undefined,
     });
     if (status === 202) {
       // Cuenta por verificar: no se inicia sesión, se avisa al usuario.

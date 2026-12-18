@@ -16,7 +16,7 @@ export async function GET(req: NextRequest) {
 
 // Cliente express: registra o actualiza un cliente rápido desde el mostrador.
 export async function POST(req: NextRequest) {
-  let datos: { email?: string; telefono?: string; nombre?: string };
+  let datos: { email?: string; telefono?: string; nombre?: string; tipo_documento?: string; numero_documento?: string | null };
   try {
     datos = await req.json();
   } catch {

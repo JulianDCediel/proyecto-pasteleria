@@ -17,6 +17,8 @@ with engine.begin() as conn:
     conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS nombre VARCHAR"))
     conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS eliminado BOOLEAN NOT NULL DEFAULT FALSE"))
     conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS fecha_eliminacion TIMESTAMP"))
+    conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS tipo_documento VARCHAR"))
+    conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS numero_documento VARCHAR"))
 
 app = FastAPI(title="Clientes CRM - Pastelería ERP")
 

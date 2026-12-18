@@ -31,19 +31,14 @@ class Settings(BaseSettings):
     # Abono mínimo del PRIMER pago de un pedido, como fracción del total (0.5 = la mitad)
     ABONO_MINIMO_FRACCION: float = 0.5
 
-    # SOLO PRUEBAS: permite que un cliente marque como pagado su propio pedido web, sin pasarela real.
-    # Debe quedar en False en producción (en producción el pago lo confirma la pasarela/empleado).
-    PAGO_SIMULADO_ACTIVO: bool = False
 
-    # Pasarela de pagos en línea: Wompi (QR Bancolombia). Con las tres llaves se usa de verdad; si falta alguna,
-    # los pagos en línea siguen funcionando en modo simulado (botón 'Simular pago').
-    WOMPI_API_URL: str = "https://sandbox.wompi.co/v1"   # producción: https://production.wompi.co/v1
-    WOMPI_PUBLIC_KEY: str = ""        # pub_test_... / pub_prod_...
-    WOMPI_PRIVATE_KEY: str = ""       # prv_test_... / prv_prod_...
-    WOMPI_INTEGRITY_SECRET: str = ""  # test_integrity_... / prod_integrity_...
-    WOMPI_EVENTS_SECRET: str = ""     # test_events_... (para el webhook, cuando se use)
-    # Solo sandbox: resultado que Wompi simula para el QR (APPROVED, DECLINED o ERROR)
-    WOMPI_SANDBOX_STATUS: str = "APPROVED"
+    # Pasarela de pagos en línea: Factus Pay (recaudos con QR Bre-B). En sandbox, los pagos de prueba se hacen
+    # escaneando el QR con el simulador: https://pay-api-sandbox.factus.com.co/simulator
+    FACTUS_PAY_URL: str = "https://pay-api-sandbox.factus.com.co"  # producción: https://pay-api.factus.com.co
+    FACTUS_PAY_EMAIL: str = ""
+    FACTUS_PAY_PASSWORD: str = ""
+    FACTUS_PAY_WEBHOOK_KEY: str = ""  # La "llave" configurada en el panel de Factus Pay para el webhook
+    FACTUS_PAY_EXPIRACION_SEGUNDOS: int = 86400  # Vigencia de cada QR (24 h). Si vence sin pago, se genera otro
 
     # Reintento automático de lo que quedó pendiente (inventario, finanzas, puntos, facturas)
     SINCRONIZACION_ACTIVA: bool = True
@@ -52,7 +47,6 @@ class Settings(BaseSettings):
 
     # --- FACTUS (SANDBOX API V2) ---
     FACTUS_API_URL: str = "https://api-sandbox.factus.com.co"
-    FACTUS_PAY_URL: str = "https://sandbox-pay.factus.com.co/api" 
     FACTUS_NUMBERING_RANGE_ID: str = ""  # Rango de las facturas. Vacío = Factus usa el único rango activo
     FACTUS_NC_NUMBERING_RANGE_ID: str = ""  # Rango de las notas crédito. Vacío = Factus usa el único rango activo
     

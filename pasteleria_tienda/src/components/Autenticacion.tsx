@@ -14,6 +14,8 @@ export default function Autenticacion({ modoInicial }: { modoInicial: Modo }) {
   const [nombre, setNombre] = useState("");
   const [email, setEmail] = useState("");
   const [telefono, setTelefono] = useState("");
+  const [tipoDoc, setTipoDoc] = useState("CC");
+  const [numDoc, setNumDoc] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -32,7 +34,14 @@ export default function Autenticacion({ modoInicial }: { modoInicial: Modo }) {
       const cuerpo =
         modo === "entrar"
           ? { email: email.trim(), password }
-          : { email: email.trim(), password, nombre: nombre.trim() || undefined, telefono: telefono.trim() || undefined };
+          : {
+              email: email.trim(),
+              password,
+              nombre: nombre.trim() || undefined,
+              telefono: telefono.trim() || undefined,
+              tipo_documento: numDoc.trim() ? tipoDoc : undefined,
+              numero_documento: numDoc.trim() || undefined,
+            };
       const r = await fetch(ruta, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -86,6 +95,20 @@ export default function Autenticacion({ modoInicial }: { modoInicial: Modo }) {
             <div>
               <label className="etiqueta">Teléfono (opcional)</label>
               <input className="campo" value={telefono} onChange={(e) => setTelefono(e.target.value)} />
+            </div>
+          )}
+          {modo === "registro" && (
+            <div>
+              <label className="etiqueta">Documento (opcional, para tu factura electrónica)</label>
+              <div className="grid grid-cols-[8.5rem_1fr] gap-2">
+                <select className="campo" value={tipoDoc} onChange={(e) => setTipoDoc(e.target.value)}>
+                  <option value="CC">Cédula</option>
+                  <option value="NIT">NIT</option>
+                  <option value="CE">C. extranjería</option>
+                  <option value="PASAPORTE">Pasaporte</option>
+                </select>
+                <input className="campo" placeholder="Número" value={numDoc} onChange={(e) => setNumDoc(e.target.value)} />
+              </div>
             </div>
           )}
           <div>

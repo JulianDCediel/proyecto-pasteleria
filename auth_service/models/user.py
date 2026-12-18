@@ -24,6 +24,9 @@ class Usuario(Base):
     hashed_password = Column(String, nullable=True) 
     
     telefono = Column(String, nullable=True)
+    # Documento del cliente para la factura electrónica (CC, NIT, CE, TI, PASAPORTE)
+    tipo_documento = Column(String, nullable=True)
+    numero_documento = Column(String, nullable=True, index=True)
     rol = Column(Enum(RolEnum), default=RolEnum.CLIENTE, nullable=False)
     is_active = Column(Boolean, default=True)
     id_sucursal = Column(Integer, nullable=True)

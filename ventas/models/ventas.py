@@ -36,9 +36,10 @@ class Pedido(Base):
     qr_pago_url = Column(String, nullable=True)
     # Cobro en línea (Factus Pay) solicitado y todavía no confirmado: el pago inicial, un abono o el saldo
     pago_pendiente_monto = Column(Float, nullable=True)
-    wompi_transaccion_id = Column(String, nullable=True)  # Transacción de Wompi del cobro pendiente
+    pasarela_referencia = Column(String, nullable=True)  # Recaudo de Factus Pay del cobro pendiente
     factura_url = Column(String, nullable=True)
-    factura_estado = Column(String, default="SIN_FACTURA", index=True)  # SIN_FACTURA | EMITIDA | ERROR
+    factura_estado = Column(String, default="SIN_FACTURA", index=True)  # SIN_FACTURA | EMITIDA | ERROR | NO_SOLICITADA
+    requiere_factura = Column(Boolean, default=True)  # El cliente pidió factura electrónica
     factura_error = Column(Text, nullable=True)
     factura_respuesta = Column(Text, nullable=True)  # JSON crudo devuelto por Factus
     factura_intentos = Column(Integer, default=0)

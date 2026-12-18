@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { api, ErrorApi } from "@/lib/gateway";
 
-// SOLO PRUEBAS: confirma el pago pendiente (transferencia / Factus Pay) como si la pasarela hubiera avisado.
-// Cuando Factus Pay esté conectado, el pago se confirmará solo y este botón desaparece (el backend responde 404).
+// Pregunta a Factus Pay si ya llegó el pago pendiente del pedido (el backend también lo revisa solo cada minuto).
 export async function POST(_req: Request, { params }: { params: { id: string } }) {
   try {
-    const pedido = await api(`/ventas/pedidos/${params.id}/simular-pago`, { method: "POST" });
+    const pedido = await api(`/ventas/pedidos/${params.id}/verificar-pago`, { method: "POST" });
     return NextResponse.json({ pedido });
   } catch (e) {
     const err = e as ErrorApi;

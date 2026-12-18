@@ -10,25 +10,21 @@ interface Props {
 }
 
 // Pantalla posterior a la venta: resultado, factura y acceso a una nueva venta.
-// Si se cobró por transferencia, la venta queda esperando el pago por QR. Con Wompi conectado se revisa sola cada
-// 5 segundos; sin pasarela, el botón "Simular pago" hace de cuenta que llegó (solo pruebas).
+// Si se cobró por transferencia, la venta queda esperando el pago por QR de Factus Pay y se revisa sola cada 5 segundos.
 export default function ComprobanteVenta({ pedido: inicial, onNueva }: Props) {
   const [pedido, setPedido] = useState<any>(inicial);
-  const [simulando, setSimulando] = useState(false);
+  const [verificando, setVerificando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const esperaPago = pedido?.estado_pago === "PENDIENTE_PAGO_QR";
   const facturada = pedido?.factura_estado === "EMITIDA";
   const errorFactura = pedido?.factura_estado === "ERROR";
-  // Con pasarela real (Wompi) el pago se verifica; sin ella, se simula
-  const conPasarela = Boolean(pedido?.wompi_transaccion_id) || String(pedido?.qr_pago_url || "").startsWith("data:");
-
-  // Mientras espera el pago con Wompi, pregunta cada 5 segundos si ya llegó
+  // Mientras espera el pago con Factus Pay, pregunta cada 5 segundos si ya llegó
   useEffect(() => {
-    if (!esperaPago || !conPasarela) return;
+    if (!esperaPago) return;
     const t = setInterval(async () => {
       try {
-        const r = await fetch(`/api/pedidos/${pedido.id}/simular-pago`, { method: "POST" });
+        const r = await fetch(`/api/pedidos/${pedido.id}/verificar-pago`, { method: "POST" });
         const data = await r.json();
         if (r.ok && data.pedido) setPedido(data.pedido);
       } catch {
@@ -36,20 +32,20 @@ export default function ComprobanteVenta({ pedido: inicial, onNueva }: Props) {
       }
     }, 5000);
     return () => clearInterval(t);
-  }, [esperaPago, conPasarela, pedido?.id]);
+  }, [esperaPago, pedido?.id]);
 
-  async function simularPago() {
-    setSimulando(true);
+  async function verificarPago() {
+    setVerificando(true);
     setError(null);
     try {
-      const r = await fetch(`/api/pedidos/${pedido.id}/simular-pago`, { method: "POST" });
+      const r = await fetch(`/api/pedidos/${pedido.id}/verificar-pago`, { method: "POST" });
       const data = await r.json();
       if (!r.ok) throw new Error(data.error || "No se pudo confirmar el pago");
       setPedido(data.pedido);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
-      setSimulando(false);
+      setVerificando(false);
     }
   }
 
@@ -82,14 +78,10 @@ export default function ComprobanteVenta({ pedido: inicial, onNueva }: Props) {
             {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-error">{error}</p>}
 
             <div className="mt-5 space-y-2">
-              <button onClick={simularPago} disabled={simulando} className="btn-marca w-full py-3 text-base">
-                {simulando ? "Consultando…" : conPasarela ? "Verificar pago ahora" : "Simular pago"}
+              <button onClick={verificarPago} disabled={verificando} className="btn-marca w-full py-3 text-base">
+                {verificando ? "Consultando…" : "Verificar pago ahora"}
               </button>
-              <p className="text-xs text-tinta-suave">
-                {conPasarela
-                  ? "El sistema revisa solo cada 5 segundos si el pago llegó."
-                  : "Solo para pruebas: hace de cuenta que el pago llegó."}
-              </p>
+              <p className="text-xs text-tinta-suave">El sistema revisa solo cada 5 segundos si el pago llegó.</p>
               <button onClick={onNueva} className="btn-plano w-full">
                 Dejar pendiente y hacer otra venta
               </button>
@@ -135,6 +127,8 @@ export default function ComprobanteVenta({ pedido: inicial, onNueva }: Props) {
               <p className="font-semibold text-alerta">
                 La factura quedó pendiente, el sistema la reintenta solo.
               </p>
+            ) : pedido?.factura_estado === "NO_SOLICITADA" ? (
+              <p className="text-tinta-suave">Venta sin factura electrónica.</p>
             ) : Number(pedido?.saldo_pendiente) > 0 ? (
               <p className="text-tinta-suave">La factura se emite al pagar el saldo.</p>
             ) : (
