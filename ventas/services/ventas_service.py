@@ -637,7 +637,9 @@ def tablero_cocina(db: Session, id_sucursal: Optional[int] = None) -> dict:
     """Pedidos a preparar agrupados por cuándo se entregan, para que la pastelera priorice lo del día.
 
     Franjas (en hora de Colombia): atrasados, hoy, manana, proximos y sin_fecha (ventas directas de mostrador).
-    Incluye los que ya están LISTO pero sin entregar, para ver lo terminado del día.
+    Hoy, mañana y próximos incluyen los que ya están LISTO, para ver lo terminado de cada día.
+    En atrasados y sin_fecha solo entra lo que la cocina todavía debe: un pedido de días pasados que ya está
+    LISTO solo espera a que el cliente lo recoja, y eso se gestiona en Pedidos, no en la cocina.
     """
     hoy = datetime.now(BOGOTA).date()
 
@@ -658,10 +660,13 @@ def tablero_cocina(db: Session, id_sucursal: Optional[int] = None) -> dict:
     grupos = {"atrasados": [], "hoy": [], "manana": [], "proximos": [], "sin_fecha": []}
     for p in pedidos:
         f = p.fecha_entrega_programada
+        listo = p.estado_preparacion == "LISTO"
         if f is None:
-            grupos["sin_fecha"].append(p)          # Venta directa de mostrador
+            if not listo:
+                grupos["sin_fecha"].append(p)      # Venta directa de mostrador
         elif f < ini_hoy:
-            grupos["atrasados"].append(p)           # Debió entregarse y sigue pendiente
+            if not listo:
+                grupos["atrasados"].append(p)       # Debió estar listo y la cocina no lo ha terminado
         elif f < ini_man:
             grupos["hoy"].append(p)
         elif f < ini_pasado:

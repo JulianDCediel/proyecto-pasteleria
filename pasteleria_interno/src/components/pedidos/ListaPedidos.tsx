@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { cop, fechaHora } from "@/lib/formato";
 import type { Pedido, ListaPedidos as Lista } from "./tipos";
-import { ESTADO_PAGO, ESTADO_LOG, Badge } from "./estados";
+import { ESTADO_PAGO, ESTADO_PREP, ESTADO_LOG, Badge } from "./estados";
 import DetallePedido from "./DetallePedido";
 
 type Filtro = "activos" | "por_cobrar" | "por_entregar" | "entregados" | "todos";
@@ -94,6 +94,8 @@ export default function ListaPedidos({ puedeOperar }: { puedeOperar: boolean }) 
                       </div>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         <Badge info={ESTADO_PAGO[p.estado_pago]} />
+                        {/* Estado en cocina: solo mientras no se ha entregado (después ya no aporta) */}
+                        {!p.anulado && p.estado_logistico !== "ENTREGADO" && <Badge info={ESTADO_PREP[p.estado_preparacion]} />}
                         <Badge info={ESTADO_LOG[p.estado_logistico]} />
                         {p.saldo_pendiente > 0 && !p.anulado && (
                           <span className="rounded-full bg-alerta/10 px-2 py-0.5 text-xs font-semibold text-alerta">
