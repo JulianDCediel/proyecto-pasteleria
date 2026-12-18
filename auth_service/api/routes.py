@@ -19,7 +19,7 @@ from db.session import get_db
 from models.user import Usuario, RolEnum
 from schemas.user import (
     UserCreate, UserUpdate, PerfilUpdate, RegistroPublico, UserResponse, Token, RefreshRequest, CambiarPassword,
-    RecuperarPassword, ResetearPassword, ClienteExpressCreate, ClienteBusqueda, CorreoInterno,
+    RecuperarPassword, ResetearPassword, ClienteExpressCreate, ClienteBusqueda, CorreoInterno, ContactoClienteUpdate,
 )
 from services import user_service as svc
 
@@ -191,6 +191,19 @@ def obtener_contacto_usuario(usuario_id: str, db: Session = Depends(get_db), _: 
         "rol": usuario.rol.value,
         "activo": usuario.is_active,
     }
+
+@router.put("/internal/usuarios/{usuario_id}/contacto")
+def actualizar_contacto_cliente(usuario_id: str, datos: ContactoClienteUpdate, db: Session = Depends(get_db),
+                                _: None = Depends(requerir_clave_interna)):
+    """El servicio de clientes sincroniza aquí el nombre y teléfono que el personal edita en el panel."""
+    usuario = svc.actualizar_contacto_cliente(db, usuario_id, datos.model_dump(exclude_unset=True))
+    return {"id": str(usuario.id), "nombre": usuario.nombre, "telefono": usuario.telefono}
+
+@router.post("/internal/usuarios/{usuario_id}/anonimizar")
+def anonimizar_cliente(usuario_id: str, db: Session = Depends(get_db), _: None = Depends(requerir_clave_interna)):
+    """Borra los datos personales de un cliente y cierra su cuenta. Sus pedidos siguen existiendo (contabilidad)."""
+    svc.anonimizar_cliente(db, usuario_id)
+    return {"status": "success"}
 
 # --------------------------------------------------------- Punto de venta (POS)
 @router.post("/cliente-express", response_model=UserResponse)

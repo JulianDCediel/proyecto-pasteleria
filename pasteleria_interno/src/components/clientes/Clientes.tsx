@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { fechaHora } from "@/lib/formato";
 import ModalPuntos from "./ModalPuntos";
+import ModalEditarCliente from "./ModalEditarCliente";
+import ModalEliminarCliente from "./ModalEliminarCliente";
 
 interface Perfil {
   id: string;
@@ -61,7 +63,7 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
   const [cargandoDetalle, setCargandoDetalle] = useState(false);
   const [errorDetalle, setErrorDetalle] = useState<string | null>(null);
 
-  const [modal, setModal] = useState<"canjear" | "ajuste" | null>(null);
+  const [modal, setModal] = useState<"canjear" | "ajuste" | "editar" | "eliminar" | null>(null);
 
   const cargarLista = useCallback(async () => {
     setCargandoLista(true);
@@ -116,12 +118,21 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
   function trasModal() {
     setModal(null);
     if (seleccionado) cargarDetalle(seleccionado);
+    cargarLista(); // el nombre o teléfono pudo cambiar en el directorio
+  }
+
+  function trasEliminar() {
+    setModal(null);
+    setSeleccionado(null);
+    setPerfil(null);
+    setMovimientos([]);
+    cargarLista();
   }
 
   return (
     <div className="p-4 lg:p-6">
       <h1 className="mb-1 text-2xl font-bold">Clientes</h1>
-      <p className="mb-4 text-sm text-tinta-suave">Directorio de fidelización: puntos, nivel e historial.</p>
+      <p className="mb-4 text-sm text-tinta-suave">Directorio de clientes: datos de contacto, puntos, nivel e historial.</p>
 
       <div className="grid gap-5 lg:grid-cols-[22rem_1fr]">
         {/* ---------------- Directorio ---------------- */}
@@ -129,7 +140,7 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
           <div className="mb-3 space-y-2">
             <input
               className="campo"
-              placeholder="Buscar por teléfono, ciudad o id…"
+              placeholder="Buscar por nombre, teléfono, ciudad o id…"
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />
@@ -206,10 +217,19 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
                   <p className="text-sm text-tinta-suave">Cliente desde {fechaHora(perfil.fecha_registro)}</p>
                   <p className="mt-0.5 text-xs text-tinta-suave">ID {perfil.id}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button onClick={() => setModal("canjear")} className="btn-marca">Canjear</button>
                   {puedeAjustar && (
                     <button onClick={() => setModal("ajuste")} className="btn-plano">Ajustar</button>
+                  )}
+                  <button onClick={() => setModal("editar")} className="btn-plano">Editar</button>
+                  {puedeAjustar && (
+                    <button
+                      onClick={() => setModal("eliminar")}
+                      className="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50"
+                    >
+                      Eliminar
+                    </button>
                   )}
                 </div>
               </div>
@@ -248,6 +268,13 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
               )}
 
               {/* WhatsApp promociones */}
+              {(perfil.direccion_envio_principal || perfil.fecha_nacimiento) && (
+                <p className="mb-2 text-sm text-tinta-suave">
+                  {perfil.direccion_envio_principal && <>Dirección: {perfil.direccion_envio_principal}</>}
+                  {perfil.direccion_envio_principal && perfil.fecha_nacimiento && " · "}
+                  {perfil.fecha_nacimiento && <>Cumpleaños: {perfil.fecha_nacimiento}</>}
+                </p>
+              )}
               <p className="mb-5 text-sm text-tinta-suave">
                 Promociones por WhatsApp:{" "}
                 <span className={perfil.recibir_promociones_whatsapp ? "font-semibold text-ok" : "text-tinta-suave"}>
@@ -294,7 +321,18 @@ export default function Clientes({ puedeAjustar }: { puedeAjustar: boolean }) {
         </div>
       </div>
 
-      {modal && perfil && seleccionado && (
+      {modal === "editar" && perfil && seleccionado && (
+        <ModalEditarCliente clienteId={seleccionado} datos={perfil} onCerrar={() => setModal(null)} onHecho={trasModal} />
+      )}
+      {modal === "eliminar" && perfil && seleccionado && (
+        <ModalEliminarCliente
+          clienteId={seleccionado}
+          nombre={perfil.nombre || perfil.telefono || "este cliente"}
+          onCerrar={() => setModal(null)}
+          onHecho={trasEliminar}
+        />
+      )}
+      {(modal === "canjear" || modal === "ajuste") && perfil && seleccionado && (
         <ModalPuntos
           clienteId={seleccionado}
           modo={modal}

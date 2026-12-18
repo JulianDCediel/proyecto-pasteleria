@@ -23,6 +23,11 @@ class PerfilCliente(Base):
     
     fecha_registro = Column(DateTime, default=datetime.utcnow)
 
+    # Cliente eliminado desde el panel: sus datos personales se borran, pero la fila se conserva
+    # porque los pedidos y el historial de puntos apuntan a ella.
+    eliminado = Column(Boolean, default=False, nullable=False)
+    fecha_eliminacion = Column(DateTime, nullable=True)
+
 class MovimientoPuntos(Base):
     """Libro de puntos: cada cambio de saldo queda registrado con su saldo resultante."""
     __tablename__ = "movimientos_puntos"

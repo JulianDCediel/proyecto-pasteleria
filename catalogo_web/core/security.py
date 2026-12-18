@@ -46,6 +46,12 @@ def cliente_actual(token: str | None = Depends(oauth2_opcional)) -> dict:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Solo los clientes pueden dejar reseñas")
     return {"id": str(payload["sub"])}
 
+def requerir_clave_interna(x_internal_key: str | None = Header(default=None)):
+    """Solo otros servicios (con X-Internal-Key) pueden llamar las rutas internas."""
+    esperada = settings.INTERNAL_API_KEY
+    if not esperada or not x_internal_key or not hmac.compare_digest(x_internal_key, esperada):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Clave interna inválida")
+
 # ------------------------------------------------------- CONFIGURACIÓN DE LA TIENDA
 ROLES_ADMIN_TIENDA = ("CEO", "GERENTE")
 

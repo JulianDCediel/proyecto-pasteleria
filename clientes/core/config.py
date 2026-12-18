@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     ALGORITHM: str = "HS256"
     INTERNAL_API_KEY: str = ""  # Clave compartida para llamadas entre servicios
     AUTH_SERVICE_URL: str = "http://auth_service:8000"  # Para heredar el contacto al crear el perfil
+    CATALOGO_SERVICE_URL: str = "http://catalogo_web:8000"  # Para anonimizar reseñas al eliminar un cliente
 
     # Programa de fidelización
     PESOS_POR_PUNTO: int = 1000      # 1 punto por cada $1.000 de compra

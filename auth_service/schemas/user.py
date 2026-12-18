@@ -45,6 +45,11 @@ class UserUpdate(BaseModel):
     rol: Optional[RolEnum] = None
     id_sucursal: Optional[int] = None
 
+class ContactoClienteUpdate(BaseModel):
+    """Datos de contacto de un cliente que el personal puede corregir desde el panel."""
+    nombre: Optional[str] = Field(default=None, max_length=120)
+    telefono: Optional[str] = Field(default=None, max_length=20)
+
 class PerfilUpdate(BaseModel):
     """Lo que cada persona puede editar de sí misma."""
     nombre: Optional[str] = Field(default=None, max_length=120)

@@ -147,6 +147,36 @@ def cambiar_estado_usuario(db: Session, usuario_id: str, activo: bool, admin: di
     db.refresh(usuario)
     return usuario
 
+def _obtener_cliente(db: Session, usuario_id: str) -> Usuario:
+    usuario = get_user_by_id(db, usuario_id)
+    if usuario.rol != RolEnum.CLIENTE:
+        raise HTTPException(status_code=400, detail="Esta acción solo aplica a cuentas de clientes")
+    return usuario
+
+def actualizar_contacto_cliente(db: Session, usuario_id: str, cambios: dict) -> Usuario:
+    """Nombre y teléfono del cliente; un texto vacío borra el dato."""
+    usuario = _obtener_cliente(db, usuario_id)
+    for campo in ("nombre", "telefono"):
+        if campo in cambios:
+            valor = (cambios[campo] or "").strip()
+            setattr(usuario, campo, valor or None)
+    db.commit()
+    db.refresh(usuario)
+    return usuario
+
+def anonimizar_cliente(db: Session, usuario_id: str) -> None:
+    """Derecho de supresión (Ley 1581): se borran correo, nombre, teléfono y contraseña y la cuenta queda cerrada.
+    La fila se conserva para que los pedidos y facturas sigan apuntando a un cliente válido.
+    El correo queda libre por si la persona se vuelve a registrar."""
+    usuario = _obtener_cliente(db, usuario_id)
+    usuario.email = f"eliminado-{usuario.id}@example.com"  # dominio reservado: nunca recibe correos
+    usuario.nombre = "Cliente eliminado"
+    usuario.telefono = None
+    usuario.hashed_password = None
+    usuario.is_active = False
+    db.commit()
+    revocar_todos_los_refresh(db, usuario.id)
+
 # --- FUNCIÓN UPSERT PARA EL CAJERO ---
 def upsert_cliente_fantasma(db: Session, email: str, telefono: str, nombre: str):
     usuario = get_user_by_email(db, email)

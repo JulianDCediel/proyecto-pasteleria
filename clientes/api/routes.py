@@ -51,7 +51,13 @@ def leer_perfil_cliente_pos(cliente_id: str, db: Session = Depends(get_db), _: d
 
 @router.put("/perfiles/{cliente_id}", response_model=PerfilClienteResponse)
 def actualizar_perfil_cliente_pos(cliente_id: str, datos: PerfilClienteUpdate, db: Session = Depends(get_db), _: dict = Depends(requerir_rol(STAFF))):
-    return svc.actualizar_perfil(db, cliente_id, datos)
+    """El personal corrige la ficha del cliente; nombre y teléfono se sincronizan con su cuenta."""
+    return svc.actualizar_perfil_desde_panel(db, cliente_id, datos)
+
+@router.delete("/perfiles/{cliente_id}")
+def eliminar_cliente(cliente_id: str, db: Session = Depends(get_db), usuario: dict = Depends(requerir_rol(ADMIN))):
+    """Elimina los datos personales del cliente (Ley 1581). Sus pedidos y facturas se conservan."""
+    return svc.eliminar_cliente(db, cliente_id, usuario["id"])
 
 @router.get("/perfiles/{cliente_id}/puntos", response_model=List[MovimientoPuntosResponse])
 def historial_puntos_cliente(cliente_id: str, skip: int = 0, limit: int = 50, db: Session = Depends(get_db), _: dict = Depends(requerir_rol(STAFF))):

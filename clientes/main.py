@@ -15,6 +15,8 @@ with engine.begin() as conn:
     if not existia:
         conn.execute(text("UPDATE perfiles_clientes SET puntos_historicos = COALESCE(puntos_acumulados, 0)"))
     conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS nombre VARCHAR"))
+    conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS eliminado BOOLEAN NOT NULL DEFAULT FALSE"))
+    conn.execute(text("ALTER TABLE perfiles_clientes ADD COLUMN IF NOT EXISTS fecha_eliminacion TIMESTAMP"))
 
 app = FastAPI(title="Clientes CRM - Pastelería ERP")
 

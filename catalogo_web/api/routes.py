@@ -5,7 +5,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from motor.motor_asyncio import AsyncIOMotorClient
 from core.config import settings
-from core.security import autorizar_resena, cliente_actual
+from core.security import autorizar_resena, cliente_actual, requerir_clave_interna
 from datetime import datetime
 
 from schemas.catalogo import ResenaCreate
@@ -207,3 +207,14 @@ async def resumen_resenas(producto_id: int):
     total = sum(distribucion.values())
     promedio = round(sum(int(k) * v for k, v in distribucion.items()) / total, 1) if total else 0.0
     return {"producto_id": producto_id, "promedio": promedio, "total": total, "distribucion": distribucion}
+
+
+@router.post("/internal/resenas/anonimizar")
+async def anonimizar_resenas_cliente(datos: dict, _: None = Depends(requerir_clave_interna)):
+    """Cuando se elimina un cliente, sus reseñas quedan como "Cliente" y se conserva la calificación
+    para no alterar el promedio de los productos."""
+    cliente_id = str(datos.get("cliente_id") or "").strip()
+    if not cliente_id:
+        raise HTTPException(status_code=400, detail="Falta cliente_id")
+    res = await coleccion_resenas.update_many({"cliente_id": cliente_id}, {"$set": {"nombre_cliente": "Cliente"}})
+    return {"resenas_actualizadas": res.modified_count}
