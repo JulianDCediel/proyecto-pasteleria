@@ -33,6 +33,7 @@ Es una plataforma genérica que cubre de punta a punta la operación de una past
 - **Fidelización**: los clientes acumulan puntos y suben de nivel (Bronce → Plata → Oro).
 - **Facturación electrónica** ante la DIAN (vía Factus), opcional en cada venta, con nota crédito al anular, y **nómina electrónica**.
 - **Finanzas**: ingresos, egresos y reportes.
+- **Pantalla del cliente** en el punto de venta: un segundo monitor mirando al cliente que muestra lo que el cajero va agregando, el total, las vueltas y el QR de pago.
 - **Notificaciones** al cliente por WhatsApp y **factura por correo**.
 - **Asistente virtual con IA (Gemini)** en la tienda web: el cliente pregunta cómo va su pedido, precios, sedes, horarios, formas de pago o sus puntos, y el asistente responde con los datos reales del sistema.
 
@@ -278,6 +279,12 @@ Catálogo con foto; al tocar un producto se abre su detalle para elegir presenta
 
 ![POS](docs/capturas/interno-pos.png)
 ![Cobro con abono](docs/capturas/interno-pos-cobro.png)
+
+### Pantalla del cliente
+Desde el POS, el botón **«🖥 Pantalla cliente»** abre una ventana que se lleva al monitor que mira al cliente y se pone en pantalla completa. Muestra una bienvenida con fotos de los productos, el último producto agregado en grande, el pedido como un tiquete con el total, los puntos que suma el cliente, el efectivo recibido y las vueltas, el **QR de Factus Pay** para que el cliente pague desde su lado y un agradecimiento al terminar. Usa el nombre, el logo y el color de la tienda. La caja y la pantalla se comunican con `BroadcastChannel` del navegador, así que se actualiza al instante y sin pasar por el servidor (las dos ventanas deben estar en el mismo navegador del mismo PC).
+
+![Pantalla del cliente](docs/capturas/interno-pantalla-cliente.png)
+![Pantalla del cliente con el QR de pago](docs/capturas/interno-pantalla-cliente-qr.png)
 
 ### Pedidos
 Lista con filtros, detalle, registro de abonos y entrega.

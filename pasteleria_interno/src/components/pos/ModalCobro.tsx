@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cop } from "@/lib/formato";
 import type { LineaTicket, Cliente } from "./tipos";
 
@@ -18,6 +18,8 @@ interface Props {
   vitrina: Record<number, number>;
   onCerrar: () => void;
   onVenta: (pedido: any) => void;
+  /** Para la pantalla del cliente: cuánto se cobra, con cuánto paga y las vueltas. */
+  onResumen?: (r: { aCobrar: number; metodo: string; recibido: number; vueltas: number; saldo: number }) => void;
 }
 
 // Fecha-hora local (Colombia) en formato para <input type="datetime-local">.
@@ -26,7 +28,7 @@ function ahoraLocal(diasExtra = 0): string {
   return d.toISOString().slice(0, 16);
 }
 
-export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitrina, onCerrar, onVenta }: Props) {
+export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitrina, onCerrar, onVenta, onResumen }: Props) {
   const [metodo, setMetodo] = useState("EFECTIVO");
   // "total" cobra todo; "abono" cobra una parte y deja saldo pendiente (pedidos por encargo).
   const [tipoPago, setTipoPago] = useState<"total" | "abono">("total");
@@ -66,6 +68,10 @@ export default function ModalCobro({ total, lineas, cliente, sucursalFija, vitri
   const abonoInvalido = tipoPago === "abono" && (aCobrar < abonoMinimo || aCobrar >= total);
   // No se puede cobrar: nada en el carrito, o monto a cobrar en cero/ inválido.
   const montoInvalido = aCobrar <= 0;
+
+  useEffect(() => {
+    onResumen?.({ aCobrar, metodo, recibido: recibidoNum, vueltas: recibidoNum - aCobrar, saldo });
+  }, [aCobrar, metodo, recibidoNum, saldo, onResumen]);
 
   async function cobrar() {
     setError(null);

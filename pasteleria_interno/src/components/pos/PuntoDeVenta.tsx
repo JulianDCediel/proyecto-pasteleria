@@ -7,6 +7,9 @@ import Ticket from "./Ticket";
 import ModalCobro from "./ModalCobro";
 import ModalCliente from "./ModalCliente";
 import ComprobanteVenta from "./ComprobanteVenta";
+import { usePublicarPantalla, abrirPantallaCliente, type EstadoPantalla } from "@/lib/pantallaCliente";
+
+type ResumenCobro = { aCobrar: number; metodo: string; recibido: number; vueltas: number; saldo: number };
 
 const CONSUMIDOR_FINAL: Cliente = { id: "", nombre: "Consumidor final", email: "" };
 
@@ -38,6 +41,9 @@ export default function PuntoDeVenta({
   const [cobroAbierto, setCobroAbierto] = useState(false);
   const [clienteAbierto, setClienteAbierto] = useState(false);
   const [ventaHecha, setVentaHecha] = useState<any | null>(null);
+  // Para la pantalla del cliente: lo que se está cobrando y el pedido ya registrado (se actualiza cuando llega el pago)
+  const [resumenCobro, setResumenCobro] = useState<ResumenCobro | null>(null);
+  const [pedidoActual, setPedidoActual] = useState<any | null>(null);
   // Unidades en vitrina por presentación (productos ya hechos para vender "para hoy").
   const [vitrina, setVitrina] = useState<Record<number, number>>({});
 
@@ -94,6 +100,33 @@ export default function PuntoDeVenta({
   const total = useMemo(() => lineas.reduce((s, l) => s + l.precio * l.cantidad, 0), [lineas]);
   const unidades = useMemo(() => lineas.reduce((s, l) => s + l.cantidad, 0), [lineas]);
 
+  // Lo que ve el cliente en el segundo monitor. Se calcula del estado de la caja y se publica cada vez que cambia.
+  const estadoPantalla = useMemo<EstadoPantalla>(() => {
+    const p = pedidoActual || ventaHecha;
+    const nombreCliente = cliente.id ? cliente.nombre || null : null;
+    if (p) {
+      if (p.estado_pago === "PENDIENTE_PAGO_QR") {
+        return { fase: "esperando_pago", pedidoId: p.id, monto: Number(p.pago_pendiente_monto || p.total_a_pagar), qr: p.qr_pago_url || null };
+      }
+      return { fase: "pagado", pedidoId: p.id, total: Number(p.total_a_pagar), abonado: Number(p.total_abonado), saldo: Number(p.saldo_pendiente), cliente: nombreCliente };
+    }
+    if (lineas.length === 0) return { fase: "inactiva" };
+    const base = {
+      lineas: lineas.map((l) => ({
+        nombre: l.productoNombre,
+        presentacion: l.presentacionNombre,
+        cantidad: l.cantidad,
+        precio: l.precio,
+        imagen: productos.find((p) => p.presentaciones.some((x) => x.id === l.presentacionId))?.imagen || null,
+      })),
+      total,
+      unidades,
+      cliente: nombreCliente,
+    };
+    return cobroAbierto && resumenCobro ? { fase: "cobro", ...base, cobro: resumenCobro } : { fase: "venta", ...base };
+  }, [pedidoActual, ventaHecha, lineas, productos, total, unidades, cliente, cobroAbierto, resumenCobro]);
+  usePublicarPantalla(estadoPantalla);
+
   function agregar(l: LineaTicket) {
     setLineas((prev) => {
       const i = prev.findIndex((x) => x.presentacionId === l.presentacionId);
@@ -121,8 +154,10 @@ export default function PuntoDeVenta({
     return (
       <ComprobanteVenta
         pedido={ventaHecha}
+        onActualizar={setPedidoActual}
         onNueva={() => {
           setVentaHecha(null);
+          setPedidoActual(null);
           vaciar();
           cargarVitrina(sucursalElegida); // la venta pudo bajar unidades de vitrina
         }}
@@ -158,6 +193,7 @@ export default function PuntoDeVenta({
           onVaciar={vaciar}
           onCobrar={() => setCobroAbierto(true)}
           onCambiarCliente={() => setClienteAbierto(true)}
+          onAbrirPantalla={abrirPantallaCliente}
         />
       </aside>
 
@@ -168,9 +204,14 @@ export default function PuntoDeVenta({
           cliente={cliente}
           sucursalFija={sucursalElegida}
           vitrina={vitrina}
-          onCerrar={() => setCobroAbierto(false)}
+          onResumen={setResumenCobro}
+          onCerrar={() => {
+            setCobroAbierto(false);
+            setResumenCobro(null);
+          }}
           onVenta={(pedido) => {
             setCobroAbierto(false);
+            setResumenCobro(null);
             setVentaHecha(pedido);
           }}
         />

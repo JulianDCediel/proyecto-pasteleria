@@ -22,6 +22,7 @@ interface Props {
   onVaciar: () => void;
   onCobrar: () => void;
   onCambiarCliente: () => void;
+  onAbrirPantalla?: () => void;
 }
 
 export default function Ticket({
@@ -37,6 +38,7 @@ export default function Ticket({
   onVaciar,
   onCobrar,
   onCambiarCliente,
+  onAbrirPantalla,
 }: Props) {
   const faltaSucursal = mostrarSelectorSucursal && sucursalElegida == null;
 
@@ -44,11 +46,22 @@ export default function Ticket({
     <div className="flex h-full flex-col">
       <div className="flex items-center justify-between border-b border-borde p-4">
         <h2 className="text-lg font-bold">Venta actual</h2>
-        {lineas.length > 0 && (
-          <button onClick={onVaciar} className="text-sm font-medium text-tinta-suave hover:text-marca">
-            Vaciar
-          </button>
-        )}
+        <div className="flex items-center gap-3">
+          {onAbrirPantalla && (
+            <button
+              onClick={onAbrirPantalla}
+              title="Abre la pantalla que ve el cliente. Llévala al monitor del cliente y ponla en pantalla completa."
+              className="rounded-md border border-borde px-2 py-1 text-xs font-medium text-tinta-suave hover:border-marca hover:text-marca"
+            >
+              🖥 Pantalla cliente
+            </button>
+          )}
+          {lineas.length > 0 && (
+            <button onClick={onVaciar} className="text-sm font-medium text-tinta-suave hover:text-marca">
+              Vaciar
+            </button>
+          )}
+        </div>
       </div>
 
       {mostrarSelectorSucursal && (

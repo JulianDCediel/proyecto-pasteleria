@@ -7,12 +7,17 @@ import QrPago from "@/components/QrPago";
 interface Props {
   pedido: any;
   onNueva: () => void;
+  /** Avisa cada cambio del pedido (por ejemplo cuando llega el pago) para la pantalla del cliente. */
+  onActualizar?: (pedido: any) => void;
 }
 
 // Pantalla posterior a la venta: resultado, factura y acceso a una nueva venta.
 // Si se cobró por transferencia, la venta queda esperando el pago por QR de Factus Pay y se revisa sola cada 5 segundos.
-export default function ComprobanteVenta({ pedido: inicial, onNueva }: Props) {
+export default function ComprobanteVenta({ pedido: inicial, onNueva, onActualizar }: Props) {
   const [pedido, setPedido] = useState<any>(inicial);
+  useEffect(() => {
+    onActualizar?.(pedido);
+  }, [pedido, onActualizar]);
   const [verificando, setVerificando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
