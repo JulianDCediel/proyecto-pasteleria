@@ -40,6 +40,7 @@ export interface Pedido {
   fecha_entrega_programada: string | null;
   notas: string | null;
   numero_factura_dian: string | null;
+  factura_correo_enviado?: boolean | null;
   factura_estado: string | null;
   factura_error?: string | null;
   requiere_factura?: boolean | null;

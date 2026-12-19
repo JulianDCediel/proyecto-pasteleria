@@ -1,3 +1,4 @@
+import hashlib
 import hmac
 from datetime import datetime, timedelta
 from typing import Any, Union
@@ -65,9 +66,14 @@ def requerir_rol(roles_permitidos: list[str]):
     return verificador_de_rol
 
 # --- TOKEN DE RECUPERACIÓN (válido por 15 min) ---
-def crear_token_recuperacion(email: str) -> str:
+def huella_password(hashed_password) -> str:
+    """Resumen corto de la contraseña actual. Al cambiarla, los enlaces de recuperación anteriores dejan de servir."""
+    return hashlib.sha256((hashed_password or "").encode()).hexdigest()[:16]
+
+def crear_token_recuperacion(email: str, hashed_password=None) -> str:
     expire = datetime.utcnow() + timedelta(minutes=15)
-    to_encode = {"sub": email, "exp": expire, "tipo": "recuperacion"}
+    # "h" ata el enlace a la contraseña de ese momento: se puede usar una sola vez
+    to_encode = {"sub": email, "exp": expire, "tipo": "recuperacion", "h": huella_password(hashed_password)}
     return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 # --- LLAMADAS ENTRE MICROSERVICIOS ---

@@ -46,6 +46,17 @@ export default function Checkout({ domicilio, notaDomicilio }: { domicilio: bool
     })().catch(() => {});
   }, []);
 
+  // Si el cliente tiene dirección principal en su cuenta, se deja escrita para el domicilio.
+  useEffect(() => {
+    (async () => {
+      const r = await fetch("/api/mi-cuenta");
+      if (!r.ok) return;
+      const data = await r.json();
+      const principal = data?.perfil?.direccion_envio_principal;
+      if (principal) setDireccion((actual) => actual || principal);
+    })().catch(() => {});
+  }, []);
+
   // Al elegir sucursal: cargar reglas + calendario.
   const cargarCalendario = useCallback(async (sucId: number) => {
     setReglas(null);

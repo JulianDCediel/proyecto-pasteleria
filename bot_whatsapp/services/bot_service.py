@@ -127,6 +127,21 @@ def procesar_notificacion_entrega(datos) -> bool:
         return False
     return enviar_mensaje_whatsapp(datos.telefono, mensaje)
 
+def _detalle_pago(datos, domicilio: bool, lugar: str) -> str:
+    """Frase del aviso de pago según el caso: venta que se llevó al instante, abono con saldo o pago completo."""
+    if datos.entregado:
+        return "Esperamos que disfrutes tu compra."
+    partes = []
+    if (datos.saldo_pendiente or 0) > 0:
+        saldo = f"${datos.saldo_pendiente:,.0f}".replace(",", ".")
+        partes.append(f"Te queda un saldo de {saldo} para pagar {'al recibirlo' if domicilio else 'cuando lo recojas'}.")
+    else:
+        partes.append("Tu pedido quedó pagado por completo.")
+    como = "para entregar en tu dirección" if domicilio else f"para recoger en {lugar}"
+    cuando = f"para el {datos.fecha_entrega} " if datos.fecha_entrega else ""
+    partes.append(f"Quedó programado {cuando}{como}, y te avisaremos cuando esté listo.")
+    return " ".join(partes)
+
 def procesar_notificacion_estado(datos) -> bool:
     """Avisa al cliente de un cambio en su pedido: pago confirmado, recordatorio del día antes, o listo."""
     domicilio = datos.tipo_entrega == "DOMICILIO"
@@ -137,9 +152,15 @@ def procesar_notificacion_estado(datos) -> bool:
     fecha = f" para el {datos.fecha_entrega}" if datos.fecha_entrega else ""
 
     if datos.estado == "PAGO_CONFIRMADO":
-        como = "a tu dirección" if domicilio else f"para recoger en {lugar}"
-        mensaje = (f"{saludo}Recibimos tu pago del pedido #{datos.pedido_id}. Quedó programado{fecha}, {como}. "
-                   f"Te avisaremos cuando esté listo.")
+        detalle = _detalle_pago(datos, domicilio, lugar)
+        monto = f"${(datos.monto_pagado or 0):,.0f}".replace(",", ".")
+        if settings.WHATSAPP_PLANTILLA_PAGO:
+            return enviar_plantilla_whatsapp(
+                datos.telefono, settings.WHATSAPP_PLANTILLA_PAGO,
+                [_primer_nombre(datos.nombre_cliente), monto, str(datos.pedido_id), nombre_tienda(), detalle],
+            )
+        mensaje = (f"¡Hola, {_primer_nombre(datos.nombre_cliente)}! ✅\n\nRecibimos tu pago de {monto} por el pedido "
+                   f"#{datos.pedido_id} de {nombre_tienda()}. {detalle}\n\nGracias por preferirnos. 🍰")
     elif datos.estado == "RECORDATORIO":
         como = "te lo llevaremos a tu dirección" if domicilio else f"te esperamos en {lugar}"
         cuando = f" ({datos.fecha_entrega})" if datos.fecha_entrega else ""

@@ -153,6 +153,7 @@ class PedidoResponse(BaseModel):
     # Campos de Facturación Electrónica DIAN
     cufe: Optional[str] = None
     numero_factura_dian: Optional[str] = None
+    factura_correo_enviado: Optional[bool] = None
     qr_factus: Optional[str] = None
     qr_pago_url: Optional[str] = None
     pago_pendiente_monto: Optional[float] = None

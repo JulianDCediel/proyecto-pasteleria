@@ -228,14 +228,14 @@ def crear_pedido(db: Session, pedido: PedidoCreate, cliente_id: str, vendedor_id
 
 # ================================================================== pagos
 def _procesar_pago(db: Session, pedido: Pedido, monto: float, metodo: str, url_comprobante: Optional[str] = None,
-                   referencia_externa: Optional[str] = None, usuario_id: Optional[str] = None) -> HistorialPago:
+                   referencia_externa: Optional[str] = None, usuario_id: Optional[str] = None,
+                   avisar: bool = True) -> HistorialPago:
     """Registra un pago aprobado y completa lo que depende de él (inventario, finanzas, factura, puntos)."""
     _exigir_no_anulado(pedido)
     monto = _r(monto)
     if monto > pedido.saldo_pendiente + TOLERANCIA:
         raise HTTPException(status_code=400, detail=f"El pago ({monto}) supera el saldo pendiente ({_r(pedido.saldo_pendiente)})")
 
-    estaba_pendiente_de_pago = pedido.estado_pago in ("PENDIENTE", "PENDIENTE_PAGO_QR")
     # Una venta de mostrador queda ligada al turno de caja abierto de quien cobra
     turno = caja_service.turno_abierto(db, usuario_id) if (usuario_id and pedido.origen == "POS") else None
     pago = HistorialPago(
@@ -261,9 +261,10 @@ def _procesar_pago(db: Session, pedido: Pedido, monto: float, metodo: str, url_c
     except Exception as e:
         db.rollback()
         logger.exception("Pedido %s: no se pudo completar la sincronización inmediata: %s", pedido.id, e)
-    # Compra web: se le confirma por WhatsApp que su pago fue recibido
-    if pedido.origen == "ECOMMERCE" and estaba_pendiente_de_pago:
-        avisar_cliente(pedido, "PAGO_CONFIRMADO")
+    # Se le confirma por WhatsApp que su pago llegó (tienda o POS; sin teléfono no sale nada).
+    # Al cobrar el saldo en la entrega no se avisa: ahí ya le llega el mensaje de pedido entregado.
+    if settings.AVISO_PAGO_ACTIVO and avisar:
+        avisar_cliente(pedido, "PAGO_CONFIRMADO", monto_pagado=monto)
     return pago
 
 def _url_pago(pedido_id: int, monto: float) -> str:
@@ -279,7 +280,7 @@ def _solicitar(pedido: Pedido, monto: float):
     if integ.factus_pay_activo():
         if _r(monto) < integ.MONTO_MINIMO_FACTUS_PAY:
             raise HTTPException(status_code=400, detail=f"Factus Pay solo cobra desde ${integ.MONTO_MINIMO_FACTUS_PAY:,}".replace(",", ".")
-                                + ". Para un valor menor usa otro medio de pago.")
+                                + ". Un valor menor se paga en efectivo en la tienda.")
         cobro = integ.crear_cobro_factus_pay(pedido, monto)
         if cobro:
             pedido.pasarela_referencia = cobro["referencia"]
@@ -354,6 +355,7 @@ def cancelar_pago_pendiente(db: Session, pedido_id: int) -> Pedido:
         raise HTTPException(status_code=400, detail="Es el pago inicial del pedido: si el cliente no paga, anula el pedido.")
     pedido.pago_pendiente_monto = None
     pedido.pasarela_referencia = None
+    pedido.qr_pago_url = None  # Sin esto el pedido seguía guardando el QR del cobro cancelado
     db.commit()
     db.refresh(pedido)
     return pedido
@@ -387,7 +389,7 @@ def cambiar_estado_preparacion(db: Session, pedido_id: int, estado: str, usuario
     db.refresh(pedido)
     return pedido
 
-def avisar_cliente(pedido: Pedido, estado: str) -> str:
+def avisar_cliente(pedido: Pedido, estado: str, monto_pagado: Optional[float] = None) -> str:
     """Aviso por WhatsApp al cliente (LISTO, PAGO_CONFIRMADO, RECORDATORIO).
     Devuelve 'enviado', 'sin_telefono' o 'fallo'. Un fallo nunca afecta al pedido."""
     try:
@@ -410,6 +412,8 @@ def avisar_cliente(pedido: Pedido, estado: str) -> str:
             "sucursal_direccion": (sucursal or {}).get("direccion"),
             "fecha_entrega": fecha,
             "saldo_pendiente": float(pedido.saldo_pendiente or 0.0),
+            "monto_pagado": monto_pagado,
+            "entregado": pedido.estado_logistico == "ENTREGADO",
         })
         return "enviado" if ok else "fallo"
     except Exception as e:
@@ -515,7 +519,7 @@ def entregar_pedido_y_saldar(db: Session, pedido_id: int, metodo_pago_final: str
         db.refresh(pedido)
         return pedido
     if pedido.saldo_pendiente > TOLERANCIA:
-        _procesar_pago(db, pedido, pedido.saldo_pendiente, metodo, usuario_id=usuario_id)
+        _procesar_pago(db, pedido, pedido.saldo_pendiente, metodo, usuario_id=usuario_id, avisar=False)
 
     _registrar_estado(db, pedido, "estado_logistico", "ENTREGADO", usuario_id)
     db.commit()

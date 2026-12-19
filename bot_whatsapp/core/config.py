@@ -13,8 +13,10 @@ class Settings(BaseSettings):
     # enviar plantillas. Vacío = ese aviso se manda como texto libre (solo llega si el cliente escribió hace < 24 h).
     # pedido_listo:     {{1}} nombre, {{2}} número del pedido, {{3}} pastelería, {{4}} dónde recogerlo / domicilio
     # pedido_entregado: {{1}} nombre, {{2}} número del pedido, {{3}} pastelería (invita a calificar en la tienda)
+    # pago_recibido:    {{1}} nombre, {{2}} monto pagado, {{3}} número del pedido, {{4}} pastelería, {{5}} saldo/entrega
     WHATSAPP_PLANTILLA_LISTO: str = ""
     WHATSAPP_PLANTILLA_ENTREGADO: str = ""
+    WHATSAPP_PLANTILLA_PAGO: str = ""
     WHATSAPP_PLANTILLA_IDIOMA: str = "es"   # código de idioma con el que se creó la plantilla
 
     # Seguridad del webhook de Meta

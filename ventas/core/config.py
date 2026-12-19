@@ -23,8 +23,10 @@ class Settings(BaseSettings):
 
     # Pedidos web sin pago: se anulan solos pasado este tiempo (0 = nunca)
     EXPIRAR_PEDIDOS_SIN_PAGO_HORAS: int = 48
-    # Aviso por WhatsApp el día antes de la entrega
-    RECORDATORIO_ACTIVO: bool = True
+    # Aviso por WhatsApp el día antes de la entrega. Apagado: no tiene plantilla aprobada en Meta.
+    RECORDATORIO_ACTIVO: bool = False
+    # Aviso "Recibimos tu pago" (plantilla pago_recibido), en la tienda y en el POS si el cliente tiene teléfono
+    AVISO_PAGO_ACTIVO: bool = True
     # true = un VENDEDOR no puede vender en mostrador sin tener su caja abierta
     CAJA_OBLIGATORIA: bool = False
 

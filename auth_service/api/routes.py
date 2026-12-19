@@ -13,7 +13,7 @@ from core.correo import enviar_correo, nombre_tienda
 from core import throttle
 from core.security import (
     verify_password, create_access_token,
-    obtener_usuario_actual, requerir_rol, requerir_clave_interna, crear_token_recuperacion, get_password_hash,
+    obtener_usuario_actual, requerir_rol, requerir_clave_interna, crear_token_recuperacion, huella_password, get_password_hash,
 )
 from db.session import get_db
 from models.user import Usuario, RolEnum
@@ -54,7 +54,7 @@ def register(datos: RegistroPublico, db: Session = Depends(get_db)):
             # La cuenta la creó el cajero. NO se toca hasta que el dueño del correo lo confirme:
             # se envía un enlace al correo y la clave se define con /resetear-password.
             tienda = nombre_tienda()
-            _enviar_enlace(user.email, f"Activa tu cuenta en {tienda}", f"Ya tienes una cuenta creada en {tienda}. Define tu contraseña para activarla.", crear_token_recuperacion(user.email))
+            _enviar_enlace(user.email, f"Activa tu cuenta en {tienda}", f"Ya tienes una cuenta creada en {tienda}. Define tu contraseña para activarla.", crear_token_recuperacion(user.email, user.hashed_password))
             return JSONResponse(
                 status_code=202,
                 content={
@@ -245,7 +245,7 @@ def solicitar_recuperacion(datos: RecuperarPassword, db: Session = Depends(get_d
     # La respuesta es siempre la misma exista o no el correo (no revela qué cuentas existen)
     if usuario and usuario.is_active:
         tienda = nombre_tienda()
-        _enviar_enlace(usuario.email, f"Recuperación de contraseña - {tienda}", f"Recibimos una solicitud para restablecer tu contraseña de {tienda}.", crear_token_recuperacion(usuario.email))
+        _enviar_enlace(usuario.email, f"Recuperación de contraseña - {tienda}", f"Recibimos una solicitud para restablecer tu contraseña de {tienda}.", crear_token_recuperacion(usuario.email, usuario.hashed_password))
     return {"status": "success", "message": "Si el correo existe, enviaremos un enlace de recuperación."}
 
 @router.post("/resetear-password")
@@ -261,6 +261,9 @@ def ejecutar_reset_password(datos: ResetearPassword, db: Session = Depends(get_d
     usuario = svc.get_user_by_email(db, email=email_token)
     if not usuario or not usuario.is_active:
         raise HTTPException(status_code=404, detail="Usuario no encontrado.")
+    if payload.get("h") != huella_password(usuario.hashed_password):
+        # La contraseña ya cambió desde que se pidió el enlace (por ejemplo, porque ya se usó)
+        raise HTTPException(status_code=400, detail="Este enlace ya fue usado o no es válido. Solicita uno nuevo.")
 
     usuario.hashed_password = get_password_hash(datos.password_nueva)
     # Si una cuenta fantasma usa este flujo, asume el control de su cuenta

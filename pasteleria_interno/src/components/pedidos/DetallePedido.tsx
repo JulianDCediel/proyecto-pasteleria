@@ -198,14 +198,19 @@ export default function DetallePedido({ pedidoId, puedeOperar, onCerrar, onCambi
               </div>
 
               {pedido.numero_factura_dian ? (
-                <a
-                  href={`/api/pos/factura/${pedido.id}`}
-                  target="_blank"
-                  rel="noopener"
-                  className="btn-plano mb-4 w-full"
-                >
-                  Ver factura {pedido.numero_factura_dian}
-                </a>
+                <div className="mb-4">
+                  <a
+                    href={`/api/pos/factura/${pedido.id}`}
+                    target="_blank"
+                    rel="noopener"
+                    className="btn-plano w-full"
+                  >
+                    Ver factura {pedido.numero_factura_dian}
+                  </a>
+                  {pedido.factura_correo_enviado && (
+                    <p className="mt-1 text-center text-xs text-tinta-suave">Enviada al correo del cliente</p>
+                  )}
+                </div>
               ) : (
                 !anulado &&
                 pedido.estado_pago === "PAGADO_TOTAL" &&

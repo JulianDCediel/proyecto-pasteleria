@@ -88,7 +88,7 @@ CONFIG_TIENDA_DEFECTO = {
 import threading
 from datetime import datetime, timezone, timedelta
 
-MONTO_MINIMO_FACTUS_PAY = 1000  # Factus Pay no acepta recaudos de menos de $1.000
+MONTO_MINIMO_FACTUS_PAY = 10000  # Factus Pay rechaza recaudos de menos de $10.000 ("El campo amount debe ser al menos 10000")
 _token_pay: dict = {"valor": None}
 _candado_token = threading.Lock()
 

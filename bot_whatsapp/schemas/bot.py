@@ -18,6 +18,8 @@ class NotificacionEstado(BaseModel):
     sucursal_nombre: Optional[str] = None
     sucursal_direccion: Optional[str] = None
     fecha_entrega: Optional[str] = None  # Ya formateada en hora de Colombia
+    monto_pagado: Optional[float] = None  # Solo en PAGO_CONFIRMADO: lo que se acaba de pagar
+    entregado: Optional[bool] = False     # El cliente ya se llevó el pedido (venta de vitrina)
 
 # Esquema simple para simular lo que responde el cliente en WhatsApp
 class WebhookMensaje(BaseModel):
