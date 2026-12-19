@@ -16,8 +16,9 @@ Sistema integral para una pastelería: un **backend de microservicios** (FastAPI
 8. [El panel interno](#-el-panel-interno)
 9. [Flujos clave explicados](#-flujos-clave-explicados)
 10. [Facturación y correo](#-facturación-y-correo)
-11. [Seguridad](#-seguridad)
-12. [Operación y mantenimiento](#-operación-y-mantenimiento)
+11. [Notificaciones por WhatsApp](#-notificaciones-por-whatsapp)
+12. [Seguridad](#-seguridad)
+13. [Operación y mantenimiento](#-operación-y-mantenimiento)
 
 ---
 
@@ -381,6 +382,28 @@ Cada compra acredita puntos (1 punto por cada $1.000, configurable). Los puntos 
 - **Factura por correo:** cuando la factura queda emitida, se envía automáticamente al correo del cliente con el **PDF adjunto**. El envío es idempotente (no se duplica) y se reintenta si algo falla.
 - **Nómina electrónica:** los pagos de nómina generan su comprobante localmente. La integración con la API de nómina de Factus queda lista pero apagada, porque Factus solo la habilita con un paquete pago; se prende con `FACTUS_NOMINA_ACTIVA=true` y su rango en `FACTUS_NOMINA_RANGE_ID`.
 - **Correos** (recuperación de contraseña, verificación de cuenta, factura) se envían por SMTP. Sin SMTP configurado, el sistema los escribe en el log (modo desarrollo).
+
+Correo que recibe el cliente y la factura en PDF que llega adjunta (validada por la DIAN en el ambiente de pruebas de Factus):
+
+![Correo con la factura](docs/capturas/correo-factura.png)
+
+<img src="docs/capturas/factura-pdf.png" alt="Factura electrónica en PDF" width="520">
+
+---
+
+## 💬 Notificaciones por WhatsApp
+
+El servicio `bot_whatsapp` envía los avisos al cliente con la **WhatsApp Cloud API** de Meta, usando plantillas aprobadas para que el mensaje llegue aunque el cliente no haya escrito antes. Solo se envían si el cliente tiene un teléfono registrado, y si el envío falla el pedido sigue su curso normal.
+
+| Aviso | Cuándo sale | Plantilla |
+|-------|-------------|-----------|
+| Pago recibido | Al registrarse un pago en la tienda o en el POS, con el saldo pendiente y la fecha de entrega | `pago_recibido` |
+| Pedido listo | Cuando cocina marca el pedido como listo, con la sede donde lo espera o si va a domicilio | `pedido_listo` |
+| Pedido entregado | Al entregar el pedido, con la invitación a calificar los productos en la tienda | `pedido_entregado` |
+
+Los nombres de las plantillas se configuran con `WHATSAPP_PLANTILLA_PAGO`, `WHATSAPP_PLANTILLA_LISTO` y `WHATSAPP_PLANTILLA_ENTREGADO`. El recordatorio del día antes de la entrega está programado pero apagado (`RECORDATORIO_ACTIVO=false`) hasta que tenga su plantilla.
+
+<img src="docs/capturas/whatsapp-avisos.png" alt="Avisos de pedido listo y entregado por WhatsApp" width="320">
 
 ---
 
