@@ -27,9 +27,10 @@ Es una plataforma genérica que cubre de punta a punta la operación de una past
 
 - **Vender en mostrador (POS)** y **por internet (tienda web)**.
 - **Pedidos por encargo**: el cliente elige sucursal y día de entrega.
+- **Pagos con QR Bre-B (vía Factus Pay)**: en la tienda y en el POS el cobro por transferencia genera un código QR que se paga desde la app de cualquier banco, Nequi o Daviplata, y el sistema registra el pago solo apenas llega, sin que nadie tenga que confirmarlo. En el mostrador también se cobra en efectivo.
 - **Inventario con recetas**: cada producto consume insumos; el sistema calcula qué comprar.
 - **Fidelización**: los clientes acumulan puntos y suben de nivel (Bronce → Plata → Oro).
-- **Facturación electrónica** ante la DIAN (vía Factus) y **nómina electrónica**.
+- **Facturación electrónica** ante la DIAN (vía Factus), opcional en cada venta, con nota crédito al anular, y **nómina electrónica**.
 - **Finanzas**: ingresos, egresos y reportes.
 - **Notificaciones** al cliente por WhatsApp y **factura por correo**.
 
@@ -76,7 +77,7 @@ El sistema usa **microservicios** detrás de un **API Gateway**. Cada servicio e
 | `auth_service`  | 8001   | Usuarios, login, roles, tokens, recuperación de contraseña, envío de correos. |
 | `inventario`    | 8002   | Insumos, stock, productos, presentaciones, recetas, imágenes, catálogo público. |
 | `rrhh`          | 8003   | Empleados, sucursales, calendario de entregas, nómina electrónica. |
-| `ventas`        | 8004   | Pedidos, pagos, caja, plan de producción, facturación DIAN. |
+| `ventas`        | 8004   | Pedidos, pagos con QR Bre-B (Factus Pay), caja, plan de producción, facturación DIAN. |
 | `catalogo_web`  | 8005   | Catálogo público de lectura y reseñas (sobre MongoDB). |
 | `clientes`      | 8006   | Perfiles de cliente, fidelización (puntos y niveles), direcciones. |
 | `finanzas`      | 8007   | Movimientos de ingreso/egreso, reportes, reversos. |
@@ -93,7 +94,7 @@ El sistema usa **microservicios** detrás de un **API Gateway**. Cada servicio e
 - **Backend:** Python 3.11, FastAPI, SQLAlchemy, Pydantic, PostgreSQL 15, MongoDB 6, httpx.
 - **Frontends:** Next.js 14.2 (App Router), React 18, TypeScript, Tailwind CSS.
 - **Infra:** Docker + Docker Compose.
-- **Integraciones:** Factus (facturación y nómina electrónica DIAN), SMTP (Gmail), WhatsApp Cloud API.
+- **Integraciones:** Factus (facturación y nómina electrónica DIAN), Factus Pay (cobros con QR Bre-B), SMTP (Gmail), WhatsApp Cloud API.
 
 ---
 
@@ -355,13 +356,13 @@ Nombre, logo, colores, portada y datos de contacto de la tienda en línea, entre
 1. El cliente arma el carrito y va al checkout.
 2. Inicia sesión (o se registra). **No se puede comprar sin cuenta.**
 3. Elige sucursal y día de entrega (mínimo 3 días de anticipación, según configuración).
-4. Confirma: el pedido se crea como **E-commerce** y queda **pendiente de pago** (se genera un enlace de pago).
-5. Al confirmarse el pago, el pedido pasa a **pagado** y se dispara:
+4. Confirma: el pedido se crea como **E-commerce** y queda **pendiente de pago**, y Factus Pay genera un **código QR Bre-B** por el valor del pedido.
+5. El cliente escanea el QR con la app de su banco. La página revisa el pago cada 5 segundos (y el servidor cada minuto, o al instante si llega el webhook de Factus Pay); cuando el pago llega, el pedido pasa a **pagado** y se dispara:
    - Emisión de **factura electrónica** (Factus) y envío al **correo** del cliente.
    - Acreditación de **puntos** de fidelización.
    - Descuento de **inventario**.
    - Registro del **ingreso** en finanzas.
-   - Aviso al cliente por WhatsApp.
+   - Aviso al cliente por WhatsApp de que su pago fue recibido.
 6. El pedido entra a **cocina**; al quedar Listo y Entregado, se notifica al cliente.
 
 > En compras web el cliente paga el **100%**; en el POS se admite abono (mínimo la mitad).
