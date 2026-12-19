@@ -34,6 +34,7 @@ Es una plataforma genérica que cubre de punta a punta la operación de una past
 - **Facturación electrónica** ante la DIAN (vía Factus), opcional en cada venta, con nota crédito al anular, y **nómina electrónica**.
 - **Finanzas**: ingresos, egresos y reportes.
 - **Notificaciones** al cliente por WhatsApp y **factura por correo**.
+- **Asistente virtual con IA (Gemini)** en la tienda web: el cliente pregunta cómo va su pedido, precios, sedes, horarios, formas de pago o sus puntos, y el asistente responde con los datos reales del sistema.
 
 ---
 
@@ -95,7 +96,7 @@ El sistema usa **microservicios** detrás de un **API Gateway**. Cada servicio e
 - **Backend:** Python 3.11, FastAPI, SQLAlchemy, Pydantic, PostgreSQL 15, MongoDB 6, httpx.
 - **Frontends:** Next.js 14.2 (App Router), React 18, TypeScript, Tailwind CSS.
 - **Infra:** Docker + Docker Compose.
-- **Integraciones:** Factus (facturación y nómina electrónica DIAN), Factus Pay (cobros con QR Bre-B), SMTP (Gmail), WhatsApp Cloud API.
+- **Integraciones:** Factus (facturación y nómina electrónica DIAN), Factus Pay (cobros con QR Bre-B), SMTP (Gmail), WhatsApp Cloud API, Google Gemini (asistente de la tienda).
 
 ---
 
@@ -253,6 +254,11 @@ El cliente edita sus datos (nombre, teléfono, dirección, ciudad, cumpleaños, 
 Historial de pedidos con su estado de pago y entrega.
 
 ![Mis pedidos](docs/capturas/tienda-mis-pedidos.png)
+
+### Asistente virtual
+Botón flotante de chat en todas las páginas. Usa la API de **Google Gemini** con *function calling*: el modelo decide qué consultar y el servidor de Next (BFF) ejecuta solo lecturas contra el gateway, con la sesión del propio cliente, así que nunca ve pedidos de otra persona. Puede consultar el estado de los pedidos del cliente (pago, preparación y entrega), buscar productos con sus precios, dar las sedes, horarios, días cerrados, formas de pago y domicilios, y decir los puntos y el nivel. La clave de Gemini vive solo en el servidor (`GEMINI_API_KEY` en `pasteleria_tienda/.env.local`) y el chat tiene límite de mensajes por minuto.
+
+![Asistente virtual](docs/capturas/tienda-asistente.png)
 
 ### Login / registro / recuperar contraseña
 Registro público (crea cuenta de CLIENTE), inicio de sesión y recuperación de contraseña por correo.

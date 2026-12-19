@@ -4,6 +4,7 @@ import { ProveedorCarrito } from "@/lib/carrito";
 import { obtenerConfiguracion, variablesCss } from "@/lib/marca";
 import Encabezado from "@/components/Encabezado";
 import PieDePagina from "@/components/PieDePagina";
+import Asistente from "@/components/Asistente";
 
 // La marca se lee en cada petición: un cambio en el panel interno se ve de inmediato en la tienda.
 export const dynamic = "force-dynamic";
@@ -31,6 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <main className="flex-1">{children}</main>
             <PieDePagina config={cfg} />
           </div>
+          <Asistente nombreTienda={cfg.nombre} />
         </ProveedorCarrito>
       </body>
     </html>
