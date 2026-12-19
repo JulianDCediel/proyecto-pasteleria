@@ -2,8 +2,6 @@
 
 Sistema integral para una pastelería: un **backend de microservicios** (FastAPI + Docker) que gestiona ventas, inventario, clientes, nómina, finanzas y facturación electrónica, más **dos frontends** en Next.js: un **panel interno** para el personal y una **tienda web** para los clientes.
 
-> 📸 **Sobre las capturas:** este README referencia imágenes en `docs/capturas/`. Toma tus propias capturas de pantalla con el nombre indicado en cada sección (p. ej. `docs/capturas/tienda-inicio.png`) y aparecerán automáticamente. Al final hay una [lista de capturas sugeridas](#-capturas-sugeridas).
-
 ---
 
 ## 📑 Tabla de contenido
@@ -20,7 +18,6 @@ Sistema integral para una pastelería: un **backend de microservicios** (FastAPI
 10. [Facturación y correo](#-facturación-y-correo)
 11. [Seguridad](#-seguridad)
 12. [Operación y mantenimiento](#-operación-y-mantenimiento)
-13. [Capturas sugeridas](#-capturas-sugeridas)
 
 ---
 
@@ -215,23 +212,35 @@ Cada usuario tiene **un** rol que define qué puede ver y hacer. La seguridad re
 
 ## 🛒 La tienda web (e-commerce)
 
-Tienda pública con estética rosa de pastelería. Puerto **3000**.
+Tienda pública con el nombre, el logo y los colores de cada pastelería. Puerto **3000**.
 
 ### Catálogo (inicio)
 Hero de bienvenida, buscador, filtro por categoría, orden (novedades, mejor calificados, precio) y grilla de productos con foto, calificación y precio.
 
 ![Inicio de la tienda](docs/capturas/tienda-inicio.png)
+![Catálogo de productos](docs/capturas/tienda-catalogo.png)
+
+En el celular la tienda se ajusta al ancho de la pantalla.
+
+<img src="docs/capturas/tienda-movil.png" alt="Tienda en el celular" width="280">
 
 ### Detalle de producto
 Galería de fotos, descripción, selección de presentación (porción, torta entera, para 10/20/30 personas…), cantidad y botones de agregar o comprar. Incluye reseñas.
 
 ![Detalle de producto](docs/capturas/tienda-producto.png)
+![Reseñas](docs/capturas/tienda-resenas.png)
 
 ### Carrito y checkout
 El carrito vive en el navegador. En el checkout el cliente **inicia sesión**, elige **sucursal** y **día de entrega** (respetando la anticipación mínima y el calendario de cada sede), tipo de entrega (recoger o domicilio) y paga.
 
 ![Carrito](docs/capturas/tienda-carrito.png)
 ![Checkout](docs/capturas/tienda-checkout.png)
+
+### Pago con QR Bre-B
+Al confirmar el pedido se muestra el código QR de Factus Pay, que se escanea con la app de cualquier banco, Nequi o Daviplata. La página revisa el pago cada pocos segundos y cuando llega muestra el pedido como pagado, sin que el cliente tenga que confirmar nada.
+
+![Esperando el pago](docs/capturas/tienda-pago-qr.png)
+![Pedido pagado](docs/capturas/tienda-pagado.png)
 
 ### Mi cuenta
 El cliente edita sus datos (nombre, teléfono, dirección, ciudad, cumpleaños, preferencias de promociones) y ve sus **puntos y nivel** de fidelización.
@@ -260,16 +269,27 @@ Herramienta del personal. Puerto **3001**. El menú lateral muestra solo los mó
 Catálogo con foto; al tocar un producto se abre su detalle para elegir presentación y cantidad. Carrito lateral, cliente (express o búsqueda), cobro total o abono (mínimo la mitad), elección de día de entrega ("para hoy" o encargo), y factura.
 
 ![POS](docs/capturas/interno-pos.png)
+![Cobro con abono](docs/capturas/interno-pos-cobro.png)
 
 ### Pedidos
 Lista con filtros, detalle, registro de abonos y entrega.
 
 ![Pedidos](docs/capturas/interno-pedidos.png)
 
+Si el cliente paga el saldo por transferencia, el detalle del pedido muestra el QR de Factus Pay y el pago se registra solo cuando llega. Con el pedido pagado se puede ver la factura electrónica.
+
+![Cobro por transferencia](docs/capturas/interno-transferencia.png)
+![Factura del pedido](docs/capturas/interno-factura.png)
+
 ### Cocina
 Tres pestañas (para hoy / mañana / próximos). El personal marca En preparación → Listo; al marcar Listo se avisa al cliente por WhatsApp.
 
 ![Cocina](docs/capturas/interno-cocina.png)
+
+### Vitrina
+Productos ya preparados que están en el mostrador por sede. Se registra lo que se produce y las mermas, y las ventas para hoy descuentan de aquí.
+
+![Vitrina](docs/capturas/interno-vitrina.png)
 
 ### Producción
 Plan por día: qué productos preparar y qué insumos se necesitan según las recetas, con lo que falta comprar.
@@ -320,6 +340,12 @@ Empleados (vinculados a una cuenta de usuario) y sucursales con su calendario de
 Pagos por periodo con cálculo de aportes de ley, resumen del mes y comprobante DIAN (PDF/XML).
 
 ![Nómina](docs/capturas/interno-nomina.png)
+
+### Personalizar tienda
+Nombre, logo, colores, portada y datos de contacto de la tienda en línea, entregas a domicilio y plantilla del correo de la factura, con vista previa.
+
+![Personalizar tienda](docs/capturas/interno-personalizar.png)
+![Correo de la factura](docs/capturas/interno-personalizar-correo.png)
 
 ---
 
@@ -395,32 +421,6 @@ docker compose restart auth_service    # Reiniciar (solo relee variables de ento
 - `PESOS_POR_PUNTO` (1000): pesos de compra por cada punto.
 - `FACTUS_PAY_EMAIL` y `FACTUS_PAY_PASSWORD`: cuenta de [Factus Pay](https://pay-developers.factus.com.co) para cobrar con QR Bre-B. Con ellas, cada pago en línea o por transferencia crea un recaudo con su QR, el sistema lo consulta cada minuto y registra el pago cuando llega; si el QR vence o falla, genera otro. En el sandbox, los pagos de prueba se hacen escaneando el QR con el [simulador de Factus Pay](https://pay-api-sandbox.factus.com.co/simulator). Factus Pay cobra desde $10.000. `FACTUS_PAY_URL` apunta al sandbox (`https://pay-api-sandbox.factus.com.co`); en producción, `https://pay-api.factus.com.co`.
 - `FACTUS_PAY_WEBHOOK_KEY`: opcional. Si el sistema está publicado con HTTPS, en el panel de Factus Pay se registra el webhook `https://<api>/ventas/pagos/factus-pay/webhook` con esta misma llave, y el pago se confirma en segundos sin esperar la consulta de cada minuto.
-
----
-
-## 📸 Capturas sugeridas
-
-Guarda tus capturas en `docs/capturas/` con estos nombres para que el README las muestre:
-
-**Tienda web** (`http://localhost:3000`)
-- `tienda-inicio.png` — página principal con el catálogo
-- `tienda-producto.png` — detalle de un producto con su galería
-- `tienda-carrito.png` — carrito con productos
-- `tienda-checkout.png` — selección de sucursal y fecha de entrega
-- `tienda-mi-cuenta.png` — datos del cliente y puntos
-- `tienda-mis-pedidos.png` — historial de pedidos
-- `tienda-login.png` — pantalla de login/registro
-
-**Panel interno** (`http://localhost:3001`)
-- `interno-panel.png` — inicio del panel
-- `interno-pos.png` — punto de venta
-- `interno-pedidos.png`, `interno-cocina.png`, `interno-produccion.png`
-- `interno-inventario.png`, `interno-catalogo.png`, `interno-clientes.png`
-- `interno-caja.png`
-- `interno-finanzas.png`, `interno-reportes.png`, `interno-usuarios.png`
-- `interno-rrhh.png`, `interno-nomina.png`
-
-> Para capturar: abre cada pantalla en el navegador y usa la herramienta de recortes (Windows: `Win + Shift + S`). Guarda el PNG con el nombre exacto en `docs/capturas/`.
 
 ---
 
